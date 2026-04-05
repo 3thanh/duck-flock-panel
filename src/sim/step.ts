@@ -17,6 +17,24 @@ const length = (vector: Vec2) => Math.hypot(vector.x, vector.y);
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Forward cone + distance: used for flock detail and mimicry (touch overlap stays physical). */
+const duckCanSeePoint = (duck: Duck, point: Vec2): boolean => {
+  const to = sub(point, duck.position);
+  const dist = length(to);
+  if (dist <= 1e-4) {
+    return true;
+  }
+  if (dist > GLOBAL_KNOBS.duckVisionMaxDistance) {
+    return false;
+  }
+  const inv = 1 / dist;
+  const fx = Math.cos(duck.facing);
+  const fy = Math.sin(duck.facing);
+  const cosAng = (fx * to.x + fy * to.y) * inv;
+  const lim = Math.cos((GLOBAL_KNOBS.duckVisionHalfAngleDeg * Math.PI) / 180);
+  return cosAng >= lim;
+};
+
 const decayAndSplatVisitField = (world: World, dt: number) => {
   const vf = world.visitField;
   const { w, h, cells } = vf;
@@ -67,6 +85,83 @@ const noveltyExploreDirection = (world: World, position: Vec2): Vec2 => {
   return scale(v, 1 / mag);
 };
 
+const visitDensityAt = (world: World, position: Vec2): number => {
+  const vf = world.visitField;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+  const gx = (position.x / bw) * (vf.w - 1);
+  const gy = (position.y / bh) * (vf.h - 1);
+  const ix = clamp(Math.floor(gx), 0, vf.w - 2);
+  const iy = clamp(Math.floor(gy), 0, vf.h - 2);
+  const tx = gx - ix;
+  const ty = gy - iy;
+  const cells = vf.cells;
+  const sample = (i: number, j: number) => cells[j * vf.w + i];
+  const v0 = sample(ix, iy) * (1 - tx) + sample(ix + 1, iy) * tx;
+  const v1 = sample(ix, iy + 1) * (1 - tx) + sample(ix + 1, iy + 1) * tx;
+  return v0 * (1 - ty) + v1 * ty;
+};
+
+type VisiblePatchScan = {
+  foragePeak: number;
+  towardRichPatch: Vec2;
+  towardFreshPatch: Vec2;
+  forageContrast: number;
+};
+
+const VISION_PROBE_DEG = [-15, -10, -5, 0, 5, 10, 15];
+const VISION_PROBE_FRAC = [0.28, 0.48, 0.66, 0.9];
+
+const scanVisibleEnvironment = (world: World, duck: Duck): VisiblePatchScan => {
+  const maxD = GLOBAL_KNOBS.duckVisionMaxDistance;
+  const margin = GLOBAL_KNOBS.wallMargin + 6;
+  let foragePeak = -1;
+  let forageMin = 1e9;
+  let bestRich = duck.position;
+  let visitMin = 1e9;
+  let bestFresh = duck.position;
+
+  for (const deg of VISION_PROBE_DEG) {
+    const ang = duck.facing + (deg * Math.PI) / 180;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    for (const frac of VISION_PROBE_FRAC) {
+      const dist = maxD * frac;
+      const pos = {
+        x: clamp(duck.position.x + dx * dist, margin, world.bounds.width - margin),
+        y: clamp(duck.position.y + dy * dist, margin, world.bounds.height - margin),
+      };
+      const eff = effectiveForageAt(world, pos);
+      const perceived = eff * (1 - GLOBAL_KNOBS.duckVisionFarBlur * frac * frac);
+      forageMin = Math.min(forageMin, perceived);
+      if (perceived > foragePeak) {
+        foragePeak = perceived;
+        bestRich = pos;
+      }
+      const occ = visitDensityAt(world, pos);
+      if (occ < visitMin) {
+        visitMin = occ;
+        bestFresh = pos;
+      }
+    }
+  }
+
+  const toRich = sub(bestRich, duck.position);
+  const toFresh = sub(bestFresh, duck.position);
+  const richLen = length(toRich);
+  const freshLen = length(toFresh);
+  const towardRichPatch =
+    richLen < 1e-3 ? zero() : scale(toRich, 1 / richLen);
+  const towardFreshPatch =
+    freshLen < 1e-3 ? zero() : scale(toFresh, 1 / freshLen);
+  return {
+    foragePeak,
+    towardRichPatch,
+    towardFreshPatch,
+    forageContrast: foragePeak >= 0 ? foragePeak - forageMin : 0,
+  };
+};
+
 const effectiveForageAtCell = (world: World, ix: number, iy: number): number => {
   const ff = world.forageField;
   if (ix < 0 || iy < 0 || ix >= ff.w || iy >= ff.h) {
@@ -94,46 +189,13 @@ const effectiveForageAt = (world: World, position: Vec2): number => {
   return v0 * (1 - ty) + v1 * ty;
 };
 
-const localMaxEffectiveForage = (world: World, position: Vec2): number => {
-  const ff = world.forageField;
-  const bw = world.bounds.width;
-  const bh = world.bounds.height;
-  const cx = Math.round((position.x / bw) * (ff.w - 1));
-  const cy = Math.round((position.y / bh) * (ff.h - 1));
-  const R = GLOBAL_KNOBS.forageLocalCompareRadiusCells;
-  let maxV = 0;
-  for (let dy = -R; dy <= R; dy += 1) {
-    for (let dx = -R; dx <= R; dx += 1) {
-      maxV = Math.max(maxV, effectiveForageAtCell(world, cx + dx, cy + dy));
-    }
-  }
-  return maxV;
-};
-
-const grazeCommitMultiplier = (world: World, duck: Duck): number => {
+const grazeCommitMultiplier = (world: World, duck: Duck, scan: VisiblePatchScan): number => {
   const eff = effectiveForageAt(world, duck.position);
-  const peak = localMaxEffectiveForage(world, duck.position);
-  const ratio = eff / Math.max(0.055, peak);
+  const ratio = eff / Math.max(0.055, scan.foragePeak);
   const shaped = Math.pow(clamp(ratio, 0, 1), GLOBAL_KNOBS.grazeCommitCurvePower);
   const lo = GLOBAL_KNOBS.grazeCommitMinMul;
   const hi = GLOBAL_KNOBS.grazeCommitMaxMul;
   return lo + shaped * (hi - lo);
-};
-
-const forageAscentDirection = (world: World, position: Vec2): Vec2 => {
-  const ff = world.forageField;
-  const bw = world.bounds.width;
-  const bh = world.bounds.height;
-  const gxi = clamp(Math.round((position.x / bw) * (ff.w - 1)), 1, ff.w - 2);
-  const gyi = clamp(Math.round((position.y / bh) * (ff.h - 1)), 1, ff.h - 2);
-  const gx = effectiveForageAtCell(world, gxi + 1, gyi) - effectiveForageAtCell(world, gxi - 1, gyi);
-  const gy = effectiveForageAtCell(world, gxi, gyi + 1) - effectiveForageAtCell(world, gxi, gyi - 1);
-  const v = { x: gx, y: gy };
-  const mag = length(v);
-  if (mag < 1e-7) {
-    return zero();
-  }
-  return scale(v, 1 / mag);
 };
 
 const recoverAndSplatForageField = (world: World, dt: number) => {
@@ -367,6 +429,7 @@ const updatePauseState = (
   dt: number,
   selfIndex: number,
   indexById: Map<string, number>,
+  visibleScan: VisiblePatchScan,
 ) => {
   duck.mimicryCooldown -= dt;
 
@@ -393,7 +456,10 @@ const updatePauseState = (
   if (idleReady && nextRandom(world) < duck.knobs.pauseRate * dt) {
     duck.pauseTimer = randomWorldRange(world, duck.knobs.pauseDurationMin, duck.knobs.pauseDurationMax);
     duck.mode = "paused";
-  } else if (idleReady && nextRandom(world) < duck.knobs.grazeRate * dt * grazeCommitMultiplier(world, duck)) {
+  } else if (
+    idleReady &&
+    nextRandom(world) < duck.knobs.grazeRate * dt * grazeCommitMultiplier(world, duck, visibleScan)
+  ) {
     const duration = randomWorldRange(world, duck.knobs.grazeDurationMin, duck.knobs.grazeDurationMax);
     if (nextRandom(world) < duck.knobs.grazeFullPauseChance) {
       duck.pauseTimer = duration;
@@ -420,7 +486,8 @@ const updatePauseState = (
     const affinity = world.affinities[selfIndex]?.[neighborIndex] ?? 0;
     if (
       affinity > bestAffinity &&
-      distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius * duck.agent.perceptionScale
+      distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius * duck.agent.perceptionScale &&
+      duckCanSeePoint(duck, neighbor.position)
     ) {
       bestAffinity = affinity;
       bestNeighborIsPaused = neighbor.pauseTimer > 0 || neighbor.mode === "grazing";
@@ -487,7 +554,8 @@ export const stepWorld = (world: World, dt: number) => {
 
   ducks.forEach((duck, selfIndex) => {
     const neighbors = ducks.filter((candidate) => candidate.id !== duck.id);
-    updatePauseState(world, duck, neighbors, stepDt, selfIndex, indexById);
+    const envScan = scanVisibleEnvironment(world, duck);
+    updatePauseState(world, duck, neighbors, stepDt, selfIndex, indexById, envScan);
 
     if (
       duck.role !== "leader" &&
@@ -513,6 +581,7 @@ export const stepWorld = (world: World, dt: number) => {
     neighbors.forEach((neighbor) => {
       const offset = sub(duck.position, neighbor.position);
       const gap = length(offset);
+      const inSight = duckCanSeePoint(duck, neighbor.position);
 
       const radiiSum = duck.knobs.radius + neighbor.knobs.radius;
       const familyPair = isMamaChildPair(duck, neighbor);
@@ -524,7 +593,7 @@ export const stepWorld = (world: World, dt: number) => {
           penetration * penetration * GLOBAL_KNOBS.overlapSeparationGain * familyScale;
         separation = add(separation, scale(normalize(offset), mag));
         closeNeighborCount += 1;
-      } else {
+      } else if (inSight) {
         const outer =
           radiiSum *
           (familyPair
@@ -544,12 +613,12 @@ export const stepWorld = (world: World, dt: number) => {
       const alignR = GLOBAL_KNOBS.alignmentRadius * duck.agent.perceptionScale;
       const cohR = GLOBAL_KNOBS.cohesionRadius * duck.agent.perceptionScale;
 
-      if (gap < alignR) {
+      if (inSight && gap < alignR) {
         alignment = add(alignment, neighbor.velocity);
         alignmentCount += 1;
       }
 
-      if (gap < cohR) {
+      if (inSight && gap < cohR) {
         const affinityIndex = indexById.get(neighbor.id);
         if (affinityIndex !== undefined) {
           const affinity = world.affinities[selfIndex]?.[affinityIndex] ?? 0.4;
@@ -575,7 +644,11 @@ export const stepWorld = (world: World, dt: number) => {
     const preferredLeader = pickLeader(leaders, duck.leaderPreference);
     let leaderDrift = zero();
     let leaderDriftScale = GLOBAL_KNOBS.leaderSplitWeight;
-    if (duck.role !== "leader" && preferredLeader) {
+    if (
+      duck.role !== "leader" &&
+      preferredLeader &&
+      duckCanSeePoint(duck, preferredLeader.position)
+    ) {
       leaderDrift = normalize(sub(preferredLeader.position, duck.position));
       const leaderSpeed = length(preferredLeader.velocity);
       if (preferredLeader.mode === "paused" || preferredLeader.mode === "grazing") {
@@ -587,7 +660,11 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     const wall = wallForce(world.bounds, duck.position);
-    const grazingWander = duck.mode === "grazing" ? 1.52 : 1;
+    const visionInvestigate =
+      envScan.forageContrast < GLOBAL_KNOBS.duckInvestigateFlatForage;
+    const grazingWander =
+      (duck.mode === "grazing" ? 1.52 : 1) *
+      (visionInvestigate ? GLOBAL_KNOBS.duckInvestigateWanderMul : 1);
     duck.wanderAngle +=
       randomWorldRange(world, -2.25, 2.25) *
       duck.knobs.sidewaysNoise *
@@ -763,7 +840,10 @@ export const stepWorld = (world: World, dt: number) => {
     if (noveltyOk) {
       const roleMul =
         duck.role === "leader" ? 1.12 : duck.role === "duckling" ? 0.55 : 1;
-      const nDir = noveltyExploreDirection(world, duck.position);
+      const nDir =
+        length(envScan.towardFreshPatch) > 1e-5
+          ? envScan.towardFreshPatch
+          : noveltyExploreDirection(world, duck.position);
       const noveltyGrazeScale =
         duck.mode === "grazing" ? GLOBAL_KNOBS.noveltyWhileGrazingScale : 1;
       const exploreMag =
@@ -785,7 +865,15 @@ export const stepWorld = (world: World, dt: number) => {
         ascentW = GLOBAL_KNOBS.forageAscentWeightRoaming;
       }
       if (ascentW > 0) {
-        const fDir = forageAscentDirection(world, duck.position);
+        let fDir = envScan.towardRichPatch;
+        if (visionInvestigate && length(fDir) > 1e-5) {
+          const side = nextRandom(world) < 0.5 ? 1 : -1;
+          const perp = { x: -Math.sin(duck.facing), y: Math.cos(duck.facing) };
+          const b = GLOBAL_KNOBS.duckInvestigationSideBlend;
+          fDir = normalize(add(scale(fDir, 1 - b), scale(perp, b * side)));
+        } else if (length(fDir) < 1e-5) {
+          fDir = angleToVector(duck.facing);
+        }
         const roleForage = duck.role === "duckling" ? 0.78 : 1;
         force = add(
           force,
@@ -823,7 +911,7 @@ export const stepWorld = (world: World, dt: number) => {
 
     if (duck.role === "leader") {
       const partner = leaders.find((candidate) => candidate.id !== duck.id);
-      if (partner) {
+      if (partner && duckCanSeePoint(duck, partner.position)) {
         force = add(force, scale(normalize(sub(partner.position, duck.position)), 0.4));
       }
       force = add(force, scale(world.mouse.smoothBias, 0.5));

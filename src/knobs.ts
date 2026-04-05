@@ -92,8 +92,6 @@ export type GlobalKnobs = {
   forageDepletionSplatPaused: number;
   /** Effective yield = baseQuality × (1 - this × depletion). */
   forageDepletionYieldMul: number;
-  /** Cell radius when comparing local patch to regional best (for graze commit threshold). */
-  forageLocalCompareRadiusCells: number;
   /** Min multiplier on graze attempt rate when local yield is poor vs neighborhood peak. */
   grazeCommitMinMul: number;
   /** Max multiplier when duck is already on a top local patch. */
@@ -106,6 +104,18 @@ export type GlobalKnobs = {
   forageAscentWeightRoaming: number;
   /** Novelty steering scale while grazing (forage gradient is primary). */
   noveltyWhileGrazingScale: number;
+  /** Half-width of forward vision cone in degrees (± from facing). */
+  duckVisionHalfAngleDeg: number;
+  /** Max distance (px) ducks resolve forage / flock detail in front of them. */
+  duckVisionMaxDistance: number;
+  /** Softens perceived forage at the far edge of vision (0 = perfect, ~0.3 = hazy distance). */
+  duckVisionFarBlur: number;
+  /** If visible forage min/max spread is below this, ducks “can’t tell” and investigate. */
+  duckInvestigateFlatForage: number;
+  /** Extra sideways wander multiplier when the forward view is ambiguous. */
+  duckInvestigateWanderMul: number;
+  /** Blends a lateral peek into visible forage seek when investigating. */
+  duckInvestigationSideBlend: number;
 };
 
 export const ROLE_KNOBS: RoleKnobs = {
@@ -259,13 +269,18 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   forageDepletionSplatGrazing: 2.85,
   forageDepletionSplatPaused: 1.55,
   forageDepletionYieldMul: 0.9,
-  forageLocalCompareRadiusCells: 4,
   grazeCommitMinMul: 0.1,
   grazeCommitMaxMul: 1.02,
   grazeCommitCurvePower: 1.55,
   forageAscentWeightGrazing: 0.58,
   forageAscentWeightRoaming: 0.2,
   noveltyWhileGrazingScale: 0.36,
+  duckVisionHalfAngleDeg: 15,
+  duckVisionMaxDistance: 172,
+  duckVisionFarBlur: 0.26,
+  duckInvestigateFlatForage: 0.038,
+  duckInvestigateWanderMul: 1.28,
+  duckInvestigationSideBlend: 0.48,
 };
 
 export const ROLE_WEIGHT: Record<DuckRole, number> = {
