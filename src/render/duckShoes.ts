@@ -3,6 +3,12 @@ import type { Duck } from "../sim/types";
 /** Leg + shoe scale (10% over base so footwear reads on the duck). */
 export const LEG_SHOE_SCALE = 1.52 * 1.1;
 
+/**
+ * Shoe-only vertical scale (< 1 shortens the sprite on Y). Leg drawing stays uniform
+ * `LEG_SHOE_SCALE`; no sole-to-ground alignment — pivot remains the hip.
+ */
+export const SHOE_VERTICAL_SCALE = 0.88;
+
 export type ShoeKind =
   | "timberland"
   | "timberlandBlack"
@@ -671,7 +677,7 @@ export function drawShoeOnLeg(
 ): void {
   ctx.save();
   ctx.translate(hipX + ox, hipY + oy);
-  ctx.scale(LEG_SHOE_SCALE, LEG_SHOE_SCALE);
+  ctx.scale(LEG_SHOE_SCALE, LEG_SHOE_SCALE * SHOE_VERTICAL_SCALE);
   ctx.translate(-hipX, -hipY);
   if (mirror) {
     ctx.translate(hipX * 2 + 1, 0);
