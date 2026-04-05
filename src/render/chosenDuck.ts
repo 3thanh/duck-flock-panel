@@ -23,7 +23,7 @@ type DrawDuckParams = {
 const LOGICAL_HEIGHT = 38;
 
 /** Leg sprite scale vs body (visual only; sim collision unchanged). */
-const LEG_GRAPHIC_SCALE = 1.6;
+const LEG_GRAPHIC_SCALE = 1.52;
 
 const OUT = "#141210";
 const Y1 = "#fff6a8";
@@ -184,6 +184,10 @@ function legOffsets(
   return { lx, ly, rx, ry };
 }
 
+/**
+ * Leg: narrow at the hip, flares like a stubby triangle into big cartoon feet
+ * (wider base, less “T-bar on a stick” than a single horizontal ankle row).
+ */
 function drawLeg(
   ctx: CanvasRenderingContext2D,
   hipX: number,
@@ -195,16 +199,35 @@ function drawLeg(
   ctx.translate(hipX + ox, hipY + oy);
   ctx.scale(LEG_GRAPHIC_SCALE, LEG_GRAPHIC_SCALE);
   ctx.translate(-hipX, -hipY);
-  fillCell(ctx, hipX, hipY, 1, 1, OUT);
-  fillCell(ctx, hipX, hipY + 1, 1, 2, OR2);
-  fillCell(ctx, hipX - 1, hipY + 3, 1, 1, OUT);
-  fillCell(ctx, hipX, hipY + 3, 1, 1, OR1);
-  fillCell(ctx, hipX + 1, hipY + 3, 1, 1, OUT);
-  fillCell(ctx, hipX - 2, hipY + 4, 1, 1, OR3);
-  fillCell(ctx, hipX - 1, hipY + 4, 1, 1, OR1);
-  fillCell(ctx, hipX, hipY + 4, 1, 1, OR1);
-  fillCell(ctx, hipX + 1, hipY + 4, 1, 1, OR1);
-  fillCell(ctx, hipX + 2, hipY + 4, 1, 1, OR3);
+
+  const hx = hipX;
+  const hy = hipY;
+
+  fillCell(ctx, hx, hy, 1, 1, OUT);
+  fillCell(ctx, hx, hy + 1, 1, 1, OR2);
+
+  fillCell(ctx, hx - 1, hy + 2, 1, 1, OUT);
+  fillCell(ctx, hx, hy + 2, 1, 1, OR2);
+  fillCell(ctx, hx + 1, hy + 2, 1, 1, OUT);
+
+  fillCell(ctx, hx - 2, hy + 3, 1, 1, OUT);
+  fillCell(ctx, hx - 1, hy + 3, 1, 1, OR2);
+  fillCell(ctx, hx, hy + 3, 1, 1, OR2);
+  fillCell(ctx, hx + 1, hy + 3, 1, 1, OR2);
+  fillCell(ctx, hx + 2, hy + 3, 1, 1, OUT);
+
+  const footY = hy + 4;
+  const toe = [OR3, OR2, OR1, OR1, OR1, OR2, OR3] as const;
+  for (let i = 0; i < toe.length; i += 1) {
+    fillCell(ctx, hx - 3 + i, footY, 1, 1, toe[i]);
+  }
+
+  fillCell(ctx, hx - 2, footY + 1, 1, 1, OR3);
+  fillCell(ctx, hx - 1, footY + 1, 1, 1, OR1);
+  fillCell(ctx, hx, footY + 1, 1, 1, OR1);
+  fillCell(ctx, hx + 1, footY + 1, 1, 1, OR1);
+  fillCell(ctx, hx + 2, footY + 1, 1, 1, OR3);
+
   ctx.restore();
 }
 
@@ -349,8 +372,8 @@ function drawVariantDuck(p: DrawDuckParams): void {
 
   drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode);
 
-  drawLeg(ctx, 11, 28, lx, ly);
-  drawLeg(ctx, 19, 28, rx, ry);
+  drawLeg(ctx, 11, 27, lx, ly);
+  drawLeg(ctx, 19, 27, rx, ry);
 
   drawRubberBody(ctx, styleSeed, state, tau, speedNorm, mode);
 
