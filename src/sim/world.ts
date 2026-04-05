@@ -1,5 +1,5 @@
 import { GLOBAL_KNOBS, ROLE_KNOBS } from "../knobs";
-import type { Bounds, Duck, DuckRole, MouseState, Vec2, World } from "./types";
+import type { Bounds, Duck, DuckAgent, DuckRole, DuckRuntimeKnobs, MouseState, Vec2, World } from "./types";
 
 const TAU = Math.PI * 2;
 
@@ -23,6 +23,61 @@ const randomVecAround = (rand: () => number, center: Vec2, radius: number): Vec2
   return {
     x: center.x + Math.cos(angle) * distance,
     y: center.y + Math.sin(angle) * distance,
+  };
+};
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Slight per-body variance on role template knobs so individuals aren’t clones. */
+const varyRuntimeKnobs = (rand: () => number, base: DuckRuntimeKnobs): DuckRuntimeKnobs => {
+  const m = (value: number, spread: number, lo: number, hi: number) =>
+    clamp(value * (1 + (rand() * 2 - 1) * spread), lo, hi);
+
+  return {
+    radius: m(base.radius, 0.06, base.radius * 0.88, base.radius * 1.08),
+    maxSpeed: m(base.maxSpeed, 0.1, base.maxSpeed * 0.86, base.maxSpeed * 1.12),
+    sprintSpeed: m(base.sprintSpeed, 0.1, base.sprintSpeed * 0.88, base.sprintSpeed * 1.12),
+    accel: m(base.accel, 0.11, base.accel * 0.82, base.accel * 1.15),
+    pauseRate: clamp(base.pauseRate * (0.62 + rand() * 0.68), 0.04, 0.62),
+    pauseDurationMin: m(base.pauseDurationMin, 0.14, base.pauseDurationMin * 0.55, base.pauseDurationMin * 1.35),
+    pauseDurationMax: m(base.pauseDurationMax, 0.12, base.pauseDurationMax * 0.65, base.pauseDurationMax * 1.28),
+    grazeRate: clamp(base.grazeRate * (0.58 + rand() * 0.72), 0.04, 0.38),
+    grazeDurationMin: m(base.grazeDurationMin, 0.12, base.grazeDurationMin * 0.6, base.grazeDurationMin * 1.3),
+    grazeDurationMax: m(base.grazeDurationMax, 0.1, base.grazeDurationMax * 0.7, base.grazeDurationMax * 1.22),
+    grazeSpeedScale: clamp(base.grazeSpeedScale * (0.75 + rand() * 0.45), 0.22, 0.52),
+    grazeFullPauseChance: clamp(base.grazeFullPauseChance + (rand() - 0.5) * 0.28, 0.22, 0.72),
+    sidewaysNoise: m(base.sidewaysNoise, 0.14, base.sidewaysNoise * 0.62, base.sidewaysNoise * 1.38),
+    separationWeight: m(base.separationWeight, 0.11, base.separationWeight * 0.78, base.separationWeight * 1.22),
+    cohesionWeight: m(base.cohesionWeight, 0.13, base.cohesionWeight * 0.68, base.cohesionWeight * 1.28),
+    alignmentWeight: m(base.alignmentWeight, 0.12, base.alignmentWeight * 0.72, base.alignmentWeight * 1.22),
+    mouseResponse: clamp(base.mouseResponse * (0.78 + rand() * 0.38), 0.18, 1.05),
+    laggardResistance: clamp(base.laggardResistance * (0.72 + rand() * 0.42), 0.22, 1.05),
+    mimicryRate: clamp(base.mimicryRate * (0.55 + rand() * 0.85), 0.02, 0.22),
+  };
+};
+
+const createDuckAgent = (rand: () => number, role: DuckRole): DuckAgent => {
+  const jitter = (center: number, width: number, lo: number, hi: number) =>
+    clamp(center + (rand() * 2 - 1) * width, lo, hi);
+
+  const loner = role === "floater";
+  const follower = role === "duckling";
+
+  return {
+    laggardImpulse: jitter(
+      loner ? 1.18 : follower ? 0.92 : 1,
+      loner ? 0.42 : 0.38,
+      0.38,
+      1.75,
+    ),
+    panicDistanceBias: jitter(1, 0.26, 0.62, 1.48),
+    mimicryAffinityGate: jitter(0.72, 0.16, 0.48, 0.9),
+    flockVelocitySelf: jitter(loner ? 0.62 : follower ? 0.95 : 0.88, 0.32, 0.18, 1.22),
+    centroidPullSelf: jitter(loner ? 0.72 : 1.02, 0.28, 0.35, 1.38),
+    leaderPullSelf: jitter(role === "leader" ? 1.05 : follower ? 1.08 : 0.9, 0.26, 0.42, 1.42),
+    perceptionScale: jitter(1, 0.22, 0.72, 1.38),
+    wanderChaos: jitter(loner ? 1.15 : 0.95, 0.32, 0.55, 1.55),
+    kidSprintBias: follower ? jitter(1, 0.2, 0.75, 1.28) : 1,
   };
 };
 
@@ -80,7 +135,8 @@ const makeDuck = (
       recomputeTimer: GLOBAL_KNOBS.laggardRecomputeSeconds,
       waypoints: [],
     },
-    knobs: { ...ROLE_KNOBS[role] },
+    knobs: varyRuntimeKnobs(rand, ROLE_KNOBS[role]),
+    agent: createDuckAgent(rand, role),
   };
 };
 

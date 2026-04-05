@@ -54,6 +54,31 @@ export type LaggardState = {
   waypoints: Waypoint[];
 };
 
+/**
+ * Per-individual “agency”: thresholds and weights that differ from the flock defaults.
+ * All biases are multipliers or gates around 1.0 unless noted.
+ */
+export type DuckAgent = {
+  /** Scales probability of drifting into laggard daydream (leaders ignore laggard rolls). */
+  laggardImpulse: number;
+  /** >1 = tolerates being farther from safety (centroid / leaders / mama) before panic wake. */
+  panicDistanceBias: number;
+  /** Minimum neighbor affinity before this duck will mimic pause/graze. */
+  mimicryAffinityGate: number;
+  /** How much mean flock velocity steers this individual (0 = ignores herd heading). */
+  flockVelocitySelf: number;
+  /** Pull toward global weighted centroid vs local cohesion. */
+  centroidPullSelf: number;
+  /** How tightly this duck tracks its preferred leader. */
+  leaderPullSelf: number;
+  /** Neighbor radii for alignment/cohesion/mimicry checks (not overlap separation). */
+  perceptionScale: number;
+  /** Wander / sideways noise temperament. */
+  wanderChaos: number;
+  /** Ducklings only: scales mama gap before sprinting to catch up. */
+  kidSprintBias: number;
+};
+
 export type Duck = {
   id: string;
   label: string;
@@ -82,6 +107,7 @@ export type Duck = {
   wanderAngle: number;
   laggard: LaggardState;
   knobs: DuckRuntimeKnobs;
+  agent: DuckAgent;
 };
 
 export type MouseState = {

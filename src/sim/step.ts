@@ -255,14 +255,17 @@ const updatePauseState = (
       return;
     }
     const affinity = world.affinities[selfIndex]?.[neighborIndex] ?? 0;
-    if (affinity > bestAffinity && distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius) {
+    if (
+      affinity > bestAffinity &&
+      distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius * duck.agent.perceptionScale
+    ) {
       bestAffinity = affinity;
       bestNeighborIsPaused = neighbor.pauseTimer > 0 || neighbor.mode === "grazing";
     }
   });
 
   duck.mimicryCooldown = randomWorldRange(world, 0.4, 1.1);
-  if (bestAffinity < 0.72) {
+  if (bestAffinity < duck.agent.mimicryAffinityGate) {
     return;
   }
 
@@ -317,7 +320,11 @@ export const stepWorld = (world: World, dt: number) => {
       !duck.laggard.active &&
       duck.mode !== "catchup" &&
       duck.mode !== "panic" &&
-      nextRandom(world) < GLOBAL_KNOBS.laggardChancePerSecond * stepDt * (1.25 - duck.knobs.laggardResistance)
+      nextRandom(world) <
+        GLOBAL_KNOBS.laggardChancePerSecond *
+          stepDt *
+          (1.25 - duck.knobs.laggardResistance) *
+          duck.agent.laggardImpulse
     ) {
       beginLaggard(world, duck, centroid);
     }
@@ -345,12 +352,15 @@ export const stepWorld = (world: World, dt: number) => {
         closeNeighborCount += 1;
       }
 
-      if (gap < GLOBAL_KNOBS.alignmentRadius) {
+      const alignR = GLOBAL_KNOBS.alignmentRadius * duck.agent.perceptionScale;
+      const cohR = GLOBAL_KNOBS.cohesionRadius * duck.agent.perceptionScale;
+
+      if (gap < alignR) {
         alignment = add(alignment, neighbor.velocity);
         alignmentCount += 1;
       }
 
-      if (gap < GLOBAL_KNOBS.cohesionRadius) {
+      if (gap < cohR) {
         const affinityIndex = indexById.get(neighbor.id);
         if (affinityIndex !== undefined) {
           const affinity = world.affinities[selfIndex]?.[affinityIndex] ?? 0.4;
@@ -384,10 +394,15 @@ export const stepWorld = (world: World, dt: number) => {
       } else if (leaderSpeed < preferredLeader.knobs.maxSpeed * 0.2) {
         leaderDriftScale *= 0.48;
       }
+      leaderDriftScale *= duck.agent.leaderPullSelf;
     }
 
     const wall = wallForce(world.bounds, duck.position);
-    duck.wanderAngle += randomWorldRange(world, -2.25, 2.25) * duck.knobs.sidewaysNoise * stepDt;
+    duck.wanderAngle +=
+      randomWorldRange(world, -2.25, 2.25) *
+      duck.knobs.sidewaysNoise *
+      duck.agent.wanderChaos *
+      stepDt;
     const wander = scale(angleToVector(duck.wanderAngle + Math.PI * 0.5), duck.knobs.sidewaysNoise);
 
     let familyForce = zero();
@@ -438,7 +453,10 @@ export const stepWorld = (world: World, dt: number) => {
         const mamaSpeed = length(mama.velocity);
         familyForce = add(familyForce, scale(normalize(toMama), 1.3));
 
-        if (mamaGap > GLOBAL_KNOBS.kidSprintGap && mamaSpeed < mama.knobs.maxSpeed * 0.8) {
+        if (
+          mamaGap > GLOBAL_KNOBS.kidSprintGap * duck.agent.kidSprintBias &&
+          mamaSpeed < mama.knobs.maxSpeed * 0.8
+        ) {
           desiredSpeed = duck.knobs.sprintSpeed;
           alertness = 1;
           duck.pauseTimer = 0;
@@ -448,13 +466,16 @@ export const stepWorld = (world: World, dt: number) => {
       }
     }
 
+    const pb = duck.agent.panicDistanceBias;
     const shouldWake =
       duck.laggard.active &&
       (duck.laggard.wakeTimer <= 0 ||
-        distance(duck.position, centroid) > GLOBAL_KNOBS.panicCentroidDistance ||
-        leaders.some((leader) => distance(duck.position, leader.position) > GLOBAL_KNOBS.panicLeaderDistance) ||
+        distance(duck.position, centroid) > GLOBAL_KNOBS.panicCentroidDistance * pb ||
+        leaders.some((leader) => distance(duck.position, leader.position) > GLOBAL_KNOBS.panicLeaderDistance * pb) ||
         (duck.mamaId !== null &&
-          mamas.some((mama) => mama.id === duck.mamaId && distance(duck.position, mama.position) > GLOBAL_KNOBS.panicMamaDistance)));
+          mamas.some(
+            (mama) => mama.id === duck.mamaId && distance(duck.position, mama.position) > GLOBAL_KNOBS.panicMamaDistance * pb,
+          )));
 
     if (duck.laggard.active) {
       duck.laggard.distractionTimer -= stepDt;
@@ -472,7 +493,8 @@ export const stepWorld = (world: World, dt: number) => {
 
       if (shouldWake) {
         const catchupTarget = chooseCatchupTarget(duck, ducks, centroid);
-        const panic = distance(duck.position, catchupTarget) > GLOBAL_KNOBS.panicCentroidDistance;
+        const panic =
+          distance(duck.position, catchupTarget) > GLOBAL_KNOBS.panicCentroidDistance * duck.agent.panicDistanceBias;
         wakeLaggard(world, duck, catchupTarget, panic);
       }
     }
@@ -509,14 +531,25 @@ export const stepWorld = (world: World, dt: number) => {
     force = add(force, scale(separation, duck.knobs.separationWeight));
     force = add(
       force,
-      scale(cohesionToCentroid, duck.knobs.cohesionWeight * GLOBAL_KNOBS.centroidPullMultiplier),
+      scale(
+        cohesionToCentroid,
+        duck.knobs.cohesionWeight *
+          GLOBAL_KNOBS.centroidPullMultiplier *
+          duck.agent.centroidPullSelf,
+      ),
     );
     force = add(
       force,
       scale(cohesion, duck.knobs.cohesionWeight * GLOBAL_KNOBS.localCohesionMultiplier),
     );
     force = add(force, scale(alignment, duck.knobs.alignmentWeight));
-    force = add(force, scale(normalizedFlockVelocity, GLOBAL_KNOBS.flockVelocityBlend));
+    force = add(
+      force,
+      scale(
+        normalizedFlockVelocity,
+        GLOBAL_KNOBS.flockVelocityBlend * duck.agent.flockVelocitySelf,
+      ),
+    );
     force = add(force, scale(leaderDrift, leaderDriftScale));
     force = add(force, familyForce);
     force = add(force, wall);
