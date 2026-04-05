@@ -403,15 +403,15 @@ function drawVariantDuck(p: DrawDuckParams): void {
   const anchorY = -27;
   ctx.translate(anchorX, anchorY);
 
-  drawGroundShadow(ctx, 17, 34.6, speedNorm, tau, mode, state);
+  drawGroundShadow(ctx, 17, 36, speedNorm, tau, mode, state);
+
+  drawRubberBody(ctx, styleSeed, state, tau, speedNorm, mode);
 
   const shoeOn = true;
   drawLeg(ctx, 11, 27, lx, ly, shoeOn);
   drawLeg(ctx, 19, 27, rx, ry, shoeOn);
   drawShoeOnLeg(ctx, shoeKind, 11, 27, lx, ly, true);
   drawShoeOnLeg(ctx, shoeKind, 19, 27, rx, ry, false);
-
-  drawRubberBody(ctx, styleSeed, state, tau, speedNorm, mode);
 
   ctx.restore();
   ctx.imageSmoothingEnabled = prevSmoothing;
