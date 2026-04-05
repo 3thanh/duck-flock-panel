@@ -3,17 +3,15 @@
  * Draws in world space at (x, y); r scales overall size; facing mirrors on X.
  */
 
-export type DuckAnim = 'idle' | 'walk' | 'run' | 'alert';
-
-export interface DuckDrawState {
+type DuckDrawState = {
   x: number;
   y: number;
   r: number;
   vx: number;
   vy: number;
-  anim: DuckAnim;
+  anim: 'idle' | 'walk' | 'run' | 'alert';
   facing: 1 | -1;
-}
+};
 
 function clamp(n: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, n));
@@ -99,7 +97,6 @@ function drawDuckLocal(
 
   // --- Feet (behind body) ---
   const footY = 9.2 * u;
-  ctx.fillStyle = '#c0782e';
   cell(ctx, -0.9 * u - legAlt * 0.15 * u, footY, 0.85 * u, 1.1 * u, '#d89248', '#9a5a22');
   cell(ctx, 0.05 * u + legSwing * 0.2 * u, footY, 0.85 * u, 1.1 * u, '#d89248', '#9a5a22');
   strokeCell(ctx, -0.9 * u - legAlt * 0.15 * u, footY, 0.85 * u, 1.1 * u, '#5c3010');
@@ -147,7 +144,18 @@ function drawDuckLocal(
   ctx.restore();
 }
 
-export function drawDuck(ctx: CanvasRenderingContext2D, s: DuckDrawState): void {
+export function drawDuck(
+  ctx: CanvasRenderingContext2D,
+  s: {
+    x: number;
+    y: number;
+    r: number;
+    vx: number;
+    vy: number;
+    anim: 'idle' | 'walk' | 'run' | 'alert';
+    facing: 1 | -1;
+  },
+): void {
   const r = clamp(s.r, 4, 256);
   const scale = r / 14;
 
