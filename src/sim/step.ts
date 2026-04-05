@@ -491,7 +491,10 @@ export const stepWorld = (world: World, dt: number) => {
           duck.laggard.waypoints.shift();
         } else {
           familyForce = add(familyForce, scale(normalize(toWaypoint), duck.mode === "panic" ? 2.3 : 1.55));
-          desiredSpeed = duck.knobs.sprintSpeed;
+          desiredSpeed =
+            duck.mode === "panic"
+              ? duck.knobs.sprintSpeed
+              : duck.knobs.sprintSpeed * GLOBAL_KNOBS.catchupSpeedBoost;
           alertness = 1;
         }
       } else if (duck.mode === "catchup") {
@@ -602,8 +605,10 @@ export const stepWorld = (world: World, dt: number) => {
     duck.stridePhase +=
       duck.mode === "grazing"
         ? stepDt * 0.06
-        : Math.max(0, forwardSpeed) * stepDt * 0.112 +
-          (newSpeed < 9 ? stepDt * 0.42 : newSpeed < 22 ? stepDt * 0.12 : 0);
+        : duck.mode === "catchup"
+          ? Math.max(0, forwardSpeed) * stepDt * 0.152 + stepDt * 0.34
+          : Math.max(0, forwardSpeed) * stepDt * 0.112 +
+            (newSpeed < 9 ? stepDt * 0.42 : newSpeed < 22 ? stepDt * 0.12 : 0);
     duck.idleBreathPhase +=
       stepDt *
       (duck.mode === "grazing" ? 2.05 : newSpeed < 12 ? 1.85 : 0.62);

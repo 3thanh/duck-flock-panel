@@ -36,6 +36,8 @@ export type GlobalKnobs = {
   catchupWaypointJitter: number;
   catchupWaypointMin: number;
   catchupWaypointMax: number;
+  /** Sprint cap multiplier while hustling waypoints (catchup only). */
+  catchupSpeedBoost: number;
   /** Extra push when body discs overlap (centers closer than radii sum). */
   overlapSeparationGain: number;
   /** Mama↔her duckling: scales overlap separation only (allows tighter clustering). */
@@ -173,6 +175,7 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   catchupWaypointJitter: 78,
   catchupWaypointMin: 4,
   catchupWaypointMax: 7,
+  catchupSpeedBoost: 1.14,
   overlapSeparationGain: 4.2,
   mamaChildOverlapSeparationScale: 0.26,
   alignmentRadius: 120,

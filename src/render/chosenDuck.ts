@@ -16,6 +16,7 @@ type DrawDuckParams = {
   maxSpeed: number;
   /** Per-duck seed for sunglasses / micro-variation */
   styleSeed: number;
+  mode: Duck["mode"];
 };
 
 /** Logical pixel height of sprite (feet to top of head); scales with `scale`. */
@@ -104,7 +105,9 @@ function derivePhaseRad(duck: Duck): number {
   const breathAmp = duck.animation === "graze" ? 0.38 : 0.62;
   const breath = Math.sin(duck.idleBreathPhase * breathSlow) * breathAmp;
   const turnNudge = duck.animation === "turn" ? (0.22 - duck.turnTimer) * 4.2 : 0;
-  return duck.stridePhase + breath + turnNudge + duck.colorSeed * 0.09;
+  const catchupSkew =
+    duck.mode === "catchup" ? Math.sin(duck.idleBreathPhase * 3.85) * 0.32 : 0;
+  return duck.stridePhase + breath + turnNudge + catchupSkew + duck.colorSeed * 0.09;
 }
 
 function drawGroundShadow(
@@ -113,9 +116,12 @@ function drawGroundShadow(
   baseY: number,
   speedNorm: number,
   tau: number,
+  mode: Duck["mode"],
 ): void {
   const squash = 0.85 + speedNorm * 0.12;
-  const bobShadow = Math.sin(tau * 1.06) * 0.35 * (0.4 + speedNorm);
+  const catchupMul = mode === "catchup" ? 1.55 : 1;
+  const bobShadow =
+    Math.sin(tau * (mode === "catchup" ? 2.45 : 1.06)) * 0.35 * (0.4 + speedNorm) * catchupMul;
   ctx.save();
   ctx.translate(centerX + bobShadow * 0.2, baseY + 0.4);
   ctx.scale(squash, 1);
@@ -135,8 +141,9 @@ function legOffsets(
   phaseRad: number,
   state: VisualState,
   speedNorm: number,
+  mode: Duck["mode"],
 ): { lx: number; ly: number; rx: number; ry: number } {
-  const pace =
+  const paceBase =
     state === "run"
       ? 2.35
       : state === "walk"
@@ -146,10 +153,11 @@ function legOffsets(
           : state === "graze"
             ? 0.42
             : 0.72;
+  const pace = mode === "catchup" ? Math.max(paceBase, 2.52) : paceBase;
   const t = phaseRad * pace;
   const s = Math.sin(t);
   const c = Math.cos(t);
-  const gate =
+  const gateBase =
     state === "idle"
       ? 0.32 + speedNorm * 0.15
       : state === "walk"
@@ -163,6 +171,7 @@ function legOffsets(
               : state === "graze"
                 ? 0.14 + speedNorm * 0.06
                 : 0.4;
+  const gate = mode === "catchup" ? gateBase * 1.12 : gateBase;
   const strideX = 2.15 * gate;
   const lift = 0.62 * gate;
   const lx = s * strideX;
@@ -200,6 +209,7 @@ function drawRubberBody(
   state: VisualState,
   tau: number,
   speedNorm: number,
+  mode: Duck["mode"],
 ): void {
   const W = 42;
   const H = 36;
@@ -232,13 +242,15 @@ function drawRubberBody(
   }
 
   const wingFlap =
-    state === "walk" || state === "run"
-      ? Math.sin(tau * (2.55 + speedNorm * 3.2)) * 0.9
-      : state === "idle"
-        ? Math.sin(tau * 1.05) * 0.35
-        : state === "graze"
-          ? Math.sin(tau * 0.62) * 0.12
-          : 0;
+    mode === "catchup"
+      ? Math.sin(tau * (3.35 + speedNorm * 3.8)) * 1.05
+      : state === "walk" || state === "run"
+        ? Math.sin(tau * (2.55 + speedNorm * 3.2)) * 0.9
+        : state === "idle"
+          ? Math.sin(tau * 1.05) * 0.35
+          : state === "graze"
+            ? Math.sin(tau * 0.62) * 0.12
+            : 0;
   for (let iy = 16; iy <= 24; iy += 1) {
     const yOff = iy + Math.round(wingFlap);
     for (let ix = 9; ix <= 14; ix += 1) {
@@ -275,7 +287,7 @@ function drawRubberBody(
 }
 
 function drawVariantDuck(p: DrawDuckParams): void {
-  const { ctx, x, y, angle, scale, state, phaseRad, speed, maxSpeed, styleSeed } = p;
+  const { ctx, x, y, angle, scale, state, phaseRad, speed, maxSpeed, styleSeed, mode } = p;
   const unit = scale / LOGICAL_HEIGHT;
   const tau = phaseRad;
   const speedNorm = Math.min(1, speed / Math.max(1, maxSpeed));
@@ -285,16 +297,23 @@ function drawVariantDuck(p: DrawDuckParams): void {
     Math.sin(tau * 1.16) * (0.5 + speedNorm * 1.05) +
     Math.sin(tau * 2.28) * (0.07 + speedNorm * 0.14);
 
+  const catchupBob =
+    mode === "catchup"
+      ? Math.sin(tau * 2.72) * (0.68 + speedNorm * 0.42) + Math.sin(tau * 5.55) * 0.2
+      : 0;
+
   const bob =
-    state === "idle"
-      ? idleBob
-      : state === "graze"
-        ? Math.sin(tau * 0.78) * 0.22
-        : state === "alert"
-          ? Math.sin(tau * 1.38) * 0.3
-          : state === "turn"
-            ? Math.sin(tau * 0.92) * 0.45
-            : gaitBob;
+    mode === "catchup"
+      ? gaitBob * 0.55 + catchupBob
+      : state === "idle"
+        ? idleBob
+        : state === "graze"
+          ? Math.sin(tau * 0.78) * 0.22
+          : state === "alert"
+            ? Math.sin(tau * 1.38) * 0.3
+            : state === "turn"
+              ? Math.sin(tau * 0.92) * 0.45
+              : gaitBob;
 
   const leanBase =
     state === "run"
@@ -305,9 +324,11 @@ function drawVariantDuck(p: DrawDuckParams): void {
           ? -0.05 * Math.sin(tau * 0.5)
           : state === "graze"
             ? 0.085
-            : 0;
+            : mode === "catchup"
+              ? 0.065 + speedNorm * 0.05
+              : 0;
 
-  const { lx, ly, rx, ry } = legOffsets(phaseRad, state, speedNorm);
+  const { lx, ly, rx, ry } = legOffsets(phaseRad, state, speedNorm, mode);
 
   const prevSmoothing = ctx.imageSmoothingEnabled;
   ctx.save();
@@ -321,12 +342,12 @@ function drawVariantDuck(p: DrawDuckParams): void {
   const anchorY = -27;
   ctx.translate(anchorX, anchorY);
 
-  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau);
+  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode);
 
   drawLeg(ctx, 11, 28, lx, ly);
   drawLeg(ctx, 19, 28, rx, ry);
 
-  drawRubberBody(ctx, styleSeed, state, tau, speedNorm);
+  drawRubberBody(ctx, styleSeed, state, tau, speedNorm, mode);
 
   ctx.restore();
   ctx.imageSmoothingEnabled = prevSmoothing;
@@ -347,5 +368,6 @@ export function drawDuck(ctx: CanvasRenderingContext2D, duck: Duck): void {
     speed: Math.max(0, duck.displaySpeed),
     maxSpeed: duck.knobs.maxSpeed,
     styleSeed: duck.colorSeed,
+    mode: duck.mode,
   });
 }
