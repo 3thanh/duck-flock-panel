@@ -110,7 +110,11 @@ function derivePhaseRad(duck: Duck): number {
   const turnNudge = duck.animation === "turn" ? (0.22 - duck.turnTimer) * 4.2 : 0;
   const catchupSkew =
     duck.mode === "catchup" ? Math.sin(duck.idleBreathPhase * 3.85) * 0.32 : 0;
-  return duck.stridePhase + breath + turnNudge + catchupSkew + duck.colorSeed * 0.09;
+  const grazePeckPhase =
+    duck.animation === "graze" ? Math.sin(duck.idleBreathPhase * 2.05) * 0.55 : 0;
+  return (
+    duck.stridePhase + breath + turnNudge + catchupSkew + grazePeckPhase + duck.colorSeed * 0.09
+  );
 }
 
 function drawGroundShadow(
@@ -120,18 +124,24 @@ function drawGroundShadow(
   speedNorm: number,
   tau: number,
   mode: Duck["mode"],
+  state: VisualState,
 ): void {
-  const squash = 0.85 + speedNorm * 0.12;
+  const grazing = state === "graze";
+  const squash = (0.85 + speedNorm * 0.12) * (grazing ? 1.18 : 1);
   const catchupMul = mode === "catchup" ? 1.55 : 1;
   const bobShadow =
-    Math.sin(tau * (mode === "catchup" ? 2.45 : 1.06)) * 0.35 * (0.4 + speedNorm) * catchupMul;
+    Math.sin(tau * (mode === "catchup" ? 2.45 : grazing ? 0.88 : 1.06)) *
+    0.35 *
+    (0.4 + speedNorm) *
+    catchupMul;
   ctx.save();
-  ctx.translate(centerX + bobShadow * 0.2, baseY + 0.4);
-  ctx.scale(squash, 1);
+  ctx.translate(centerX + bobShadow * 0.2, baseY + 0.45 + (grazing ? 0.85 : 0));
+  ctx.scale(squash, grazing ? 0.92 : 1);
   const prev = ctx.globalAlpha;
-  ctx.globalAlpha = 0.2;
-  for (let row = 0; row < 3; row += 1) {
-    const w = 15 - row * 4;
+  ctx.globalAlpha = grazing ? 0.26 : 0.2;
+  const rows = grazing ? 4 : 3;
+  for (let row = 0; row < rows; row += 1) {
+    const w = (grazing ? 19 : 15) - row * (grazing ? 3 : 4);
     const x0 = Math.floor(-w * 0.5);
     fillCell(ctx, x0, row, w, 1, SHADE);
   }
@@ -177,6 +187,18 @@ function legOffsets(
   const gate = mode === "catchup" ? gateBase * 1.12 : gateBase;
   const strideX = 2.15 * gate;
   const lift = 0.62 * gate;
+
+  if (state === "graze") {
+    const peck = Math.sin(phaseRad * 1.35);
+    const dip = Math.max(0, peck);
+    return {
+      lx: -2.15 + peck * 0.35,
+      rx: 2.15 - peck * 0.35,
+      ly: 2.65 + dip * 0.85,
+      ry: 2.65 + Math.max(0, -peck) * 0.55,
+    };
+  }
+
   const lx = s * strideX;
   const rx = -s * strideX;
   const ly = -lift * Math.max(0, c) ** 1.35;
@@ -277,7 +299,7 @@ function drawRubberBody(
         : state === "idle"
           ? Math.sin(tau * 1.05) * 0.35
           : state === "graze"
-            ? Math.sin(tau * 0.62) * 0.12
+            ? Math.sin(tau * 0.62) * 0.1
             : 0;
   for (let iy = 16; iy <= 24; iy += 1) {
     const yOff = iy + Math.round(wingFlap);
@@ -336,7 +358,8 @@ function drawVariantDuck(p: DrawDuckParams): void {
       : state === "idle"
         ? idleBob
         : state === "graze"
-          ? Math.sin(tau * 0.78) * 0.22
+          ? Math.sin(tau * 0.72) * 0.16 +
+            Math.min(0, Math.sin(tau * 1.88)) * 1.05
           : state === "alert"
             ? Math.sin(tau * 1.38) * 0.3
             : state === "turn"
@@ -351,7 +374,7 @@ function drawVariantDuck(p: DrawDuckParams): void {
         : state === "turn"
           ? -0.05 * Math.sin(tau * 0.5)
           : state === "graze"
-            ? 0.085
+            ? 0.11 + Math.sin(tau * 1.88) * 0.095
             : mode === "catchup"
               ? 0.065 + speedNorm * 0.05
               : 0;
@@ -363,14 +386,15 @@ function drawVariantDuck(p: DrawDuckParams): void {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(x, y);
   ctx.rotate(angle + leanBase);
-  ctx.scale(unit, unit);
+  const grazeSquat = state === "graze" ? 0.9 : 1;
+  ctx.scale(unit, unit * grazeSquat);
   ctx.translate(0, bob);
 
   const anchorX = -18;
   const anchorY = -27;
   ctx.translate(anchorX, anchorY);
 
-  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode);
+  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode, state);
 
   drawLeg(ctx, 11, 27, lx, ly);
   drawLeg(ctx, 19, 27, rx, ry);
