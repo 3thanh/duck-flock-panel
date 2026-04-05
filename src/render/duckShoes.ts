@@ -3,7 +3,15 @@ import type { Duck } from "../sim/types";
 /** Must match chosenDuck leg foot scale. */
 export const LEG_SHOE_SCALE = 1.52;
 
-export type ShoeKind = "timberland" | "jordan1" | "dunk" | "margiela" | "vans" | "docLoafer";
+export type ShoeKind =
+  | "timberland"
+  | "jordan1"
+  | "dunk"
+  | "margiela"
+  | "vans"
+  | "docLoafer"
+  | "hoka"
+  | "newBalance";
 
 const SHOE_ORDER: readonly ShoeKind[] = [
   "timberland",
@@ -12,6 +20,8 @@ const SHOE_ORDER: readonly ShoeKind[] = [
   "margiela",
   "vans",
   "docLoafer",
+  "hoka",
+  "newBalance",
 ];
 
 export function shoeForDuck(duck: Duck): ShoeKind {
@@ -89,6 +99,30 @@ const DM = {
   K: "#121010",
   Y: "#d4b820",
   S: "#181614",
+};
+
+/** Hoka-ish max cushion: chunky white foam, teal accent */
+const HK = {
+  O: "#141210",
+  U: "#b8c4d4",
+  Ud: "#8a9aac",
+  F: "#f4f2ee",
+  Fd: "#e0ddd6",
+  A: "#1a9aaa",
+  Ad: "#127a88",
+  R: "#2a2826",
+};
+
+/** New Balance-ish 990: grey mesh, suede N */
+const NB = {
+  O: "#0c0a08",
+  M: "#9ca0a8",
+  Md: "#6c7078",
+  Ms: "#4a4e56",
+  N: "#3a3e46",
+  W: "#e8e6e2",
+  S: "#d4d2ce",
+  B: "#1a1814",
 };
 
 type Cell = readonly [number, number, string];
@@ -434,6 +468,138 @@ function drawDocLoafer(ctx: CanvasRenderingContext2D, hx: number, hy: number): v
   ]);
 }
 
+function drawHoka(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
+  const z = HK;
+  paintCells(ctx, hx, hy, [
+    [-3, 3, z.O],
+    [-2, 3, z.U],
+    [-1, 3, z.Ud],
+    [0, 3, z.U],
+    [1, 3, z.Ud],
+    [2, 3, z.U],
+    [3, 3, z.O],
+    [-4, 4, z.O],
+    [-3, 4, z.U],
+    [-2, 4, z.Ud],
+    [-1, 4, z.U],
+    [0, 4, z.U],
+    [1, 4, z.U],
+    [2, 4, z.Ud],
+    [3, 4, z.U],
+    [4, 4, z.O],
+    [-4, 5, z.O],
+    [-3, 5, z.F],
+    [-2, 5, z.F],
+    [-1, 5, z.Fd],
+    [0, 5, z.F],
+    [1, 5, z.Fd],
+    [2, 5, z.F],
+    [3, 5, z.F],
+    [4, 5, z.O],
+    [-4, 6, z.O],
+    [-3, 6, z.F],
+    [-2, 6, z.A],
+    [-1, 6, z.Ad],
+    [0, 6, z.A],
+    [1, 6, z.Ad],
+    [2, 6, z.A],
+    [3, 6, z.F],
+    [4, 6, z.O],
+    [-4, 7, z.O],
+    [-3, 7, z.Fd],
+    [-2, 7, z.F],
+    [-1, 7, z.F],
+    [0, 7, z.F],
+    [1, 7, z.F],
+    [2, 7, z.F],
+    [3, 7, z.Fd],
+    [4, 7, z.O],
+    [-4, 8, z.O],
+    [-3, 8, z.F],
+    [-2, 8, z.F],
+    [-1, 8, z.Fd],
+    [0, 8, z.Fd],
+    [1, 8, z.F],
+    [2, 8, z.F],
+    [3, 8, z.F],
+    [4, 8, z.O],
+    [-3, 9, z.R],
+    [-2, 9, z.R],
+    [-1, 9, z.O],
+    [0, 9, z.O],
+    [1, 9, z.R],
+    [2, 9, z.R],
+    [3, 9, z.R],
+  ]);
+}
+
+function drawNewBalance(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
+  const z = NB;
+  paintCells(ctx, hx, hy, [
+    [-4, 3, z.O],
+    [-3, 3, z.M],
+    [-2, 3, z.Md],
+    [-1, 3, z.M],
+    [0, 3, z.M],
+    [1, 3, z.M],
+    [2, 3, z.Md],
+    [3, 3, z.M],
+    [4, 3, z.O],
+    [-4, 4, z.O],
+    [-3, 4, z.Md],
+    [-2, 4, z.N],
+    [-1, 4, z.M],
+    [0, 4, z.W],
+    [1, 4, z.M],
+    [2, 4, z.N],
+    [3, 4, z.Md],
+    [4, 4, z.O],
+    [-4, 5, z.O],
+    [-3, 5, z.M],
+    [-2, 5, z.N],
+    [-1, 5, z.W],
+    [0, 5, z.W],
+    [1, 5, z.W],
+    [2, 5, z.N],
+    [3, 5, z.M],
+    [4, 5, z.O],
+    [-4, 6, z.O],
+    [-3, 6, z.Ms],
+    [-2, 6, z.M],
+    [-1, 6, z.M],
+    [0, 6, z.M],
+    [1, 6, z.M],
+    [2, 6, z.M],
+    [3, 6, z.Ms],
+    [4, 6, z.O],
+    [-4, 7, z.O],
+    [-3, 7, z.S],
+    [-2, 7, z.W],
+    [-1, 7, z.W],
+    [0, 7, z.W],
+    [1, 7, z.W],
+    [2, 7, z.W],
+    [3, 7, z.S],
+    [4, 7, z.O],
+    [-4, 8, z.O],
+    [-3, 8, z.S],
+    [-2, 8, z.S],
+    [-1, 8, z.S],
+    [0, 8, z.S],
+    [1, 8, z.S],
+    [2, 8, z.S],
+    [3, 8, z.S],
+    [4, 8, z.O],
+    [-3, 9, z.B],
+    [-2, 9, z.B],
+    [-1, 9, z.B],
+    [0, 9, z.B],
+    [1, 9, z.B],
+    [2, 9, z.B],
+    [3, 9, z.B],
+  ]);
+}
+
 const DRAWERS: Record<ShoeKind, (ctx: CanvasRenderingContext2D, hx: number, hy: number) => void> = {
   timberland: drawTimberland,
   jordan1: drawJordan1,
@@ -441,6 +607,8 @@ const DRAWERS: Record<ShoeKind, (ctx: CanvasRenderingContext2D, hx: number, hy: 
   margiela: drawMargiela,
   vans: drawVans,
   docLoafer: drawDocLoafer,
+  hoka: drawHoka,
+  newBalance: drawNewBalance,
 };
 
 /**
