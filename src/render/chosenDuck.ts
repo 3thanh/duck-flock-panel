@@ -9,40 +9,29 @@ type DrawDuckParams = {
   angle: number;
   scale: number;
   state: VisualState;
-  animT: number;
+  /** radians — stride + idle breath, continuous */
+  phaseRad: number;
+  /** Smoothed speed (matches animation thresholds in sim). */
+  speed: number;
+  maxSpeed: number;
+  /** Per-duck seed for sunglasses / micro-variation */
+  styleSeed: number;
 };
 
-const LOGICAL_HEIGHT = 36;
+/** Logical pixel height of sprite (feet to top of head); scales with `scale`. */
+const LOGICAL_HEIGHT = 38;
 
-const C = {
-  irA: "#1a6b62",
-  irB: "#0f8a6e",
-  irC: "#1e9a72",
-  irD: "#3b2d5c",
-  rim: "#7aa7c4",
-  bodyD: "#2a211c",
-  bodyM: "#4a3829",
-  bodyL: "#6d523c",
-  bodyH: "#8a6a4d",
-  bellyA: "#4a5560",
-  bellyB: "#5c6a78",
-  wingT: "#1c4f52",
-  wingD: "#143a3d",
-  wingBar: "#6b3b2a",
-  bill: "#d9782c",
-  billS: "#a84f18",
-  billN: "#1a1410",
-  eyeR: "#c9953a",
-  eyeP: "#0c0a09",
-  eyeH1: "#f5efe4",
-  eyeH2: "#ffffff",
-  white: "#e8eef2",
-  spec: "#6ec8d4",
-} as const;
-
-function fract(value: number): number {
-  return value - Math.floor(value);
-}
+const OUT = "#141210";
+const Y1 = "#fff6a8";
+const Y2 = "#ffe94a";
+const Y3 = "#ffd428";
+const Y4 = "#e8a810";
+const OR1 = "#ffb24a";
+const OR2 = "#e87018";
+const OR3 = "#c45a0a";
+const SHADE = "#1a1814";
+const LENS = "#3a3d42";
+const LENS_HI = "#8a9098";
 
 function ditherPick(x: number, y: number, a: string, b: string): string {
   const t = ((x & 1) ^ (y & 1)) | (((x >> 1) & 1) ^ ((y >> 1) & 1));
@@ -61,41 +50,40 @@ function fillCell(
   ctx.fillRect(x, y, w, h);
 }
 
-function ellipseSpan(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  y: number,
-): [number, number] | null {
-  const dy = y - cy;
-  if (Math.abs(dy) > ry) {
-    return null;
-  }
-
-  const inner = 1 - (dy * dy) / (ry * ry);
-  if (inner < 0) {
-    return null;
-  }
-
-  const fx = rx * Math.sqrt(inner);
-  return [Math.ceil(cx - fx), Math.floor(cx + fx)];
+function inHead(fx: number, fy: number): boolean {
+  const hx = (fx - 25.5) / 7.1;
+  const hy = (fy - 9.2) / 6.4;
+  return hx * hx + hy * hy <= 1;
 }
 
-function headIride(y: number): string {
-  if (y <= 6) {
-    return C.irD;
+function inBody(fx: number, fy: number): boolean {
+  const bx = (fx - 15.2) / 11.6;
+  const by = (fy - 21.8) / 9.6;
+  return bx * bx + by * by <= 1;
+}
+
+function inBeak(fx: number, fy: number): boolean {
+  return fx >= 29.8 && fx <= 38.6 && fy >= 9.4 && fy <= 13.6;
+}
+
+function inRubber(fx: number, fy: number): boolean {
+  return inHead(fx, fy) || inBody(fx, fy) || inBeak(fx, fy);
+}
+
+function rubberFillColor(ix: number, iy: number): string {
+  if (inBeak(ix + 0.5, iy + 0.5)) {
+    return iy >= 12 ? ditherPick(ix, iy, OR2, OR3) : ditherPick(ix, iy, OR1, OR2);
   }
-  if (y <= 8) {
-    return ditherPick(0, y, C.irA, C.irD);
+  if (iy > 24) {
+    return ditherPick(ix, iy, Y3, Y4);
   }
-  if (y <= 10) {
-    return ditherPick(1, y, C.irB, C.irA);
+  if (ix < 14) {
+    return ditherPick(ix, iy, Y3, Y4);
   }
-  if (y <= 13) {
-    return ditherPick(2, y, C.irC, C.irB);
+  if (ix > 22 && iy < 15) {
+    return ditherPick(ix, iy, Y1, Y2);
   }
-  return ditherPick(3, y, C.irC, C.irB);
+  return ditherPick(ix, iy, Y2, Y3);
 }
 
 function resolveAngle(duck: Duck): number {
@@ -110,209 +98,224 @@ function resolveAngle(duck: Duck): number {
   return Math.atan2(duck.velocity.y, duck.velocity.x);
 }
 
-function deriveAnimT(duck: Duck, angle: number): number {
-  const speed = Math.max(0, duck.displaySpeed);
-  const forwardProgress =
-    duck.position.x * Math.cos(angle) + duck.position.y * Math.sin(angle);
-  const strideScale = Math.max(6, duck.knobs.radius * 0.9);
+/** Locomotion phase from sim-integrated stride + slow breath — no world-XY popping. */
+function derivePhaseRad(duck: Duck): number {
+  const breath = Math.sin(duck.idleBreathPhase * 0.88) * 0.62;
+  const turnNudge = duck.animation === "turn" ? (0.22 - duck.turnTimer) * 4.2 : 0;
+  return duck.stridePhase + breath + turnNudge + duck.colorSeed * 0.09;
+}
 
-  const travelPhase =
-    forwardProgress /
-    (duck.animation === "run" ? strideScale * 0.9 : strideScale * 1.2);
-  const motionPhase = speed / Math.max(1, duck.knobs.maxSpeed);
-  const timerPhase =
-    duck.animation === "turn"
-      ? duck.turnTimer * 3.6
-      : duck.pauseTimer * 0.65 + duck.wanderAngle * 0.18;
+function drawGroundShadow(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  baseY: number,
+  speedNorm: number,
+  tau: number,
+): void {
+  const squash = 0.85 + speedNorm * 0.12;
+  const bobShadow = Math.sin(tau * 1.06) * 0.35 * (0.4 + speedNorm);
+  ctx.save();
+  ctx.translate(centerX + bobShadow * 0.2, baseY + 0.4);
+  ctx.scale(squash, 1);
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = 0.2;
+  for (let row = 0; row < 3; row += 1) {
+    const w = 15 - row * 4;
+    const x0 = Math.floor(-w * 0.5);
+    fillCell(ctx, x0, row, w, 1, SHADE);
+  }
+  ctx.globalAlpha = prev;
+  ctx.restore();
+}
 
-  return fract(travelPhase + motionPhase + timerPhase + duck.colorSeed * 0.73);
+/** Smooth walk cycle: opposing swing + foot lift (sin²) so motion eases in/out. */
+function legOffsets(
+  phaseRad: number,
+  state: VisualState,
+  speedNorm: number,
+): { lx: number; ly: number; rx: number; ry: number } {
+  const pace = state === "run" ? 2.35 : state === "walk" ? 1.92 : state === "alert" ? 1.05 : 0.72;
+  const t = phaseRad * pace;
+  const s = Math.sin(t);
+  const c = Math.cos(t);
+  const gate =
+    state === "idle"
+      ? 0.32 + speedNorm * 0.15
+      : state === "walk"
+        ? 0.92 + speedNorm * 0.55
+        : state === "run"
+          ? 1.18 + speedNorm * 0.62
+          : state === "alert"
+            ? 0.48
+            : state === "turn"
+              ? 0.55
+              : 0.4;
+  const strideX = 2.15 * gate;
+  const lift = 0.62 * gate;
+  const lx = s * strideX;
+  const rx = -s * strideX;
+  const ly = -lift * Math.max(0, c) ** 1.35;
+  const ry = -lift * Math.max(0, -c) ** 1.35;
+  return { lx, ly, rx, ry };
+}
+
+function drawLeg(
+  ctx: CanvasRenderingContext2D,
+  hipX: number,
+  hipY: number,
+  ox: number,
+  oy: number,
+): void {
+  ctx.save();
+  ctx.translate(ox, oy);
+  fillCell(ctx, hipX, hipY, 1, 1, OUT);
+  fillCell(ctx, hipX, hipY + 1, 1, 2, OR2);
+  fillCell(ctx, hipX - 1, hipY + 3, 1, 1, OUT);
+  fillCell(ctx, hipX, hipY + 3, 1, 1, OR1);
+  fillCell(ctx, hipX + 1, hipY + 3, 1, 1, OUT);
+  fillCell(ctx, hipX - 2, hipY + 4, 1, 1, OR3);
+  fillCell(ctx, hipX - 1, hipY + 4, 1, 1, OR1);
+  fillCell(ctx, hipX, hipY + 4, 1, 1, OR1);
+  fillCell(ctx, hipX + 1, hipY + 4, 1, 1, OR1);
+  fillCell(ctx, hipX + 2, hipY + 4, 1, 1, OR3);
+  ctx.restore();
+}
+
+function drawRubberBody(
+  ctx: CanvasRenderingContext2D,
+  styleSeed: number,
+  state: VisualState,
+  tau: number,
+  speedNorm: number,
+): void {
+  const W = 42;
+  const H = 36;
+  const sunglasses = styleSeed < 0.38;
+
+  for (let iy = 0; iy < H; iy += 1) {
+    for (let ix = 0; ix < W; ix += 1) {
+      const inside = inRubber(ix + 0.5, iy + 0.5);
+      if (!inside) {
+        continue;
+      }
+
+      let color = rubberFillColor(ix, iy);
+
+      if (inBody(ix + 0.5, iy + 0.5) && ix >= 7 && ix <= 15 && iy >= 15 && iy <= 25) {
+        color = ditherPick(ix, iy, Y4, Y3);
+      }
+
+      const isEdge =
+        !inRubber(ix - 0.5, iy + 0.5) ||
+        !inRubber(ix + 1.5, iy + 0.5) ||
+        !inRubber(ix + 0.5, iy - 0.5) ||
+        !inRubber(ix + 0.5, iy + 1.5);
+      if (isEdge) {
+        color = OUT;
+      }
+
+      fillCell(ctx, ix, iy, 1, 1, color);
+    }
+  }
+
+  const wingFlap =
+    state === "walk" || state === "run"
+      ? Math.sin(tau * (2.55 + speedNorm * 3.2)) * 0.9
+      : state === "idle"
+        ? Math.sin(tau * 1.05) * 0.35
+        : 0;
+  for (let iy = 16; iy <= 24; iy += 1) {
+    const yOff = iy + Math.round(wingFlap);
+    for (let ix = 9; ix <= 14; ix += 1) {
+      if (!inBody(ix + 0.5, iy + 0.5)) {
+        continue;
+      }
+      fillCell(ctx, ix, yOff, 1, 1, ditherPick(ix, yOff, Y4, Y3));
+    }
+  }
+
+  if (sunglasses) {
+    const glint = (Math.sin(tau * 2.4) * 0.5 + 0.5) * (state === "alert" ? 1 : 0.85);
+    for (let iy = 7; iy <= 10; iy += 1) {
+      for (let ix = 18; ix <= 31; ix += 1) {
+        if (!inHead(ix + 0.5, iy + 0.5)) {
+          continue;
+        }
+        let c = OUT;
+        if (ix >= 19 && ix <= 30) {
+          c = iy === 7 || iy === 10 || ix === 19 || ix === 30 ? OUT : LENS;
+        }
+        if (c === LENS && ix % 5 === 2 && glint > 0.52) {
+          c = LENS_HI;
+        }
+        fillCell(ctx, ix, iy, 1, 1, c);
+      }
+    }
+  } else if (inHead(23.5, 9.5)) {
+    fillCell(ctx, 22, 8, 1, 1, OUT);
+    fillCell(ctx, 23, 8, 1, 1, "#f8f4e8");
+    fillCell(ctx, 24, 8, 1, 1, OUT);
+    fillCell(ctx, 23, 9, 1, 1, "#0a0806");
+  }
 }
 
 function drawVariantDuck(p: DrawDuckParams): void {
-  const { ctx, x, y, angle, scale, state, animT } = p;
+  const { ctx, x, y, angle, scale, state, phaseRad, speed, maxSpeed, styleSeed } = p;
   const unit = scale / LOGICAL_HEIGHT;
-  const tau = animT * Math.PI * 2;
+  const tau = phaseRad;
+  const speedNorm = Math.min(1, speed / Math.max(1, maxSpeed));
+
+  const idleBob = Math.sin(tau * 1.04) * 0.42;
+  const gaitBob =
+    Math.sin(tau * 1.16) * (0.5 + speedNorm * 1.05) +
+    Math.sin(tau * 2.28) * (0.07 + speedNorm * 0.14);
 
   const bob =
-    Math.sin(tau) *
-    (state === "idle"
-      ? 0.35
-      : state === "run"
-        ? 1.15
-        : state === "alert"
-          ? 0.25
-          : 0.75);
-  const lean =
-    state === "run" ? 0.09 : state === "turn" ? -0.06 * Math.sin(tau * 0.5) : 0;
-  const wingPhase =
-    state === "walk" || state === "run"
-      ? Math.sin(tau * (state === "run" ? 5.2 : 3.4))
-      : state === "idle"
-        ? Math.sin(tau * 1.1) * 0.35
-        : 0;
-  const neckX = state === "alert" ? 2.2 : 0;
-  const neckY = state === "alert" ? -0.8 : 0;
-  const glint =
-    (Math.sin(tau * 3.1) * 0.5 + 0.5) * (state === "alert" ? 1 : 0.85);
+    state === "idle"
+      ? idleBob
+      : state === "alert"
+        ? Math.sin(tau * 1.38) * 0.3
+        : state === "turn"
+          ? Math.sin(tau * 0.92) * 0.45
+          : gaitBob;
+
+  const leanBase =
+    state === "run"
+      ? 0.08 + speedNorm * 0.055
+      : state === "walk"
+        ? speedNorm * 0.05
+        : state === "turn"
+          ? -0.05 * Math.sin(tau * 0.5)
+          : 0;
+
+  const { lx, ly, rx, ry } = legOffsets(phaseRad, state, speedNorm);
 
   const prevSmoothing = ctx.imageSmoothingEnabled;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.translate(x, y);
-  ctx.rotate(angle + lean);
+  ctx.rotate(angle + leanBase);
   ctx.scale(unit, unit);
   ctx.translate(0, bob);
 
-  // Keep the local sprite centered around the duck's simulated position.
-  ctx.translate(-20, -18);
+  const anchorX = -18;
+  const anchorY = -27;
+  ctx.translate(anchorX, anchorY);
 
-  for (let row = 11; row <= 27; row += 1) {
-    const span = ellipseSpan(15, 19, 15, 9, row);
-    if (!span) {
-      continue;
-    }
+  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau);
 
-    const [xa, xb] = span;
-    for (let xi = xa; xi <= xb; xi += 1) {
-      const t = (xi - xa) / Math.max(1, xb - xa);
-      let base: string;
+  drawLeg(ctx, 11, 28, lx, ly);
+  drawLeg(ctx, 19, 28, rx, ry);
 
-      if (row >= 22) {
-        base = ditherPick(xi, row, C.bellyA, C.bellyB);
-      } else if (t < 0.35) {
-        base = ditherPick(xi, row, C.bodyD, C.bodyM);
-      } else if (t < 0.72) {
-        base = ditherPick(xi, row, C.bodyM, C.bodyL);
-      } else {
-        base = ditherPick(xi, row, C.bodyL, C.bodyH);
-      }
+  drawRubberBody(ctx, styleSeed, state, tau, speedNorm);
 
-      if (xi >= xb - 1 && row < 24) {
-        base = ditherPick(xi, row, base, C.rim);
-      }
-
-      fillCell(ctx, xi, row, 1, 1, base);
-    }
-  }
-
-  const wingLift = wingPhase * 1.8;
-  for (let row = 13; row <= 22; row += 1) {
-    const span = ellipseSpan(14, 18, 10, 7, row);
-    if (!span) {
-      continue;
-    }
-
-    const [xa, xb] = span;
-    for (let xi = xa; xi <= xb; xi += 1) {
-      if (xi > 22 || row + wingLift < 12) {
-        continue;
-      }
-
-      const inside = xi >= 16 && xi <= 21 && row >= 15 && row <= 19;
-      let color = row < 16 ? C.wingD : C.wingT;
-      if (inside) {
-        color = ditherPick(xi, row, C.wingT, C.wingD);
-      }
-      if (row === 17 && xi >= 17 && xi <= 20) {
-        color = C.wingBar;
-      }
-      if ((xi + row + Math.floor(glint * 3)) % 7 === 0 && inside) {
-        color = ditherPick(xi, row, color, C.spec);
-      }
-
-      fillCell(ctx, xi, Math.floor(row + wingLift), 1, 1, color);
-    }
-  }
-
-  for (let row = 14; row <= 22; row += 1) {
-    const span = ellipseSpan(9, 19, 7, 6, row);
-    if (!span) {
-      continue;
-    }
-
-    const [, xb] = span;
-    for (let xi = 0; xi <= Math.min(6, xb); xi += 1) {
-      fillCell(
-        ctx,
-        xi,
-        row,
-        1,
-        1,
-        row <= 16 ? C.rim : ditherPick(xi, row, C.rim, C.bodyD),
-      );
-    }
-  }
-
-  ctx.save();
-  ctx.translate(neckX, neckY);
-
-  for (let row = 10; row <= 15; row += 1) {
-    for (let xi = 26; xi <= 30; xi += 1) {
-      if (row === 13) {
-        fillCell(ctx, xi, row, 1, 1, C.white);
-      } else if (row >= 11 && row <= 15 && xi >= 27 && xi <= 29) {
-        fillCell(ctx, xi, row, 1, 1, ditherPick(xi, row, C.bodyM, C.bodyL));
-      }
-    }
-  }
-
-  for (let row = 4; row <= 12; row += 1) {
-    const span = ellipseSpan(34, 9, 8, 6, row);
-    if (!span) {
-      continue;
-    }
-
-    const [xa, xb] = span;
-    for (let xi = xa; xi <= xb; xi += 1) {
-      let color = headIride(row);
-      if (xi >= xb - 1) {
-        color = ditherPick(xi, row, color, C.rim);
-      }
-      fillCell(ctx, xi, row, 1, 1, color);
-    }
-  }
-
-  for (let row = 10; row <= 12; row += 1) {
-    for (let xi = 30; xi <= 33; xi += 1) {
-      fillCell(ctx, xi, row, 1, 1, ditherPick(xi, row, C.bodyH, C.bodyL));
-    }
-  }
-
-  for (let row = 9; row <= 11; row += 1) {
-    for (let xi = 40; xi <= 44; xi += 1) {
-      if (xi === 44 && row !== 10) {
-        continue;
-      }
-
-      let color = xi >= 42 ? C.bill : C.billS;
-      if (xi === 42) {
-        color = ditherPick(row, xi, C.bill, C.eyeH1);
-      }
-      if (xi === 44 && row === 10) {
-        color = C.billN;
-      }
-
-      fillCell(ctx, xi, row, 1, 1, color);
-    }
-  }
-
-  fillCell(ctx, 37, 9, 1, 1, C.eyeR);
-  fillCell(ctx, 38, 9, 1, 1, C.eyeP);
-  fillCell(ctx, 39, 8, 1, 1, glint > 0.55 ? C.eyeH2 : C.eyeH1);
-  fillCell(ctx, 40, 10, 1, 1, C.eyeH2);
-  fillCell(ctx, 32, 12, 1, 1, ditherPick(4, 5, C.white, C.bodyL));
-
-  ctx.restore();
   ctx.restore();
   ctx.imageSmoothingEnabled = prevSmoothing;
 }
 
-export function drawDuck(
-  ctx: CanvasRenderingContext2D,
-  duck: Duck,
-): void {
+export function drawDuck(ctx: CanvasRenderingContext2D, duck: Duck): void {
   const angle = resolveAngle(duck);
-  const scale = Math.max(20, duck.knobs.radius * 2.25);
+  const scale = Math.max(22, duck.knobs.radius * 2.35);
 
   drawVariantDuck({
     ctx,
@@ -321,6 +324,9 @@ export function drawDuck(
     angle,
     scale,
     state: duck.animation,
-    animT: deriveAnimT(duck, angle),
+    phaseRad: derivePhaseRad(duck),
+    speed: Math.max(0, duck.displaySpeed),
+    maxSpeed: duck.knobs.maxSpeed,
+    styleSeed: duck.colorSeed,
   });
 }
