@@ -467,10 +467,16 @@ export const stepWorld = (world: World, dt: number) => {
 
     let force = zero();
     force = add(force, scale(separation, duck.knobs.separationWeight));
-    force = add(force, scale(cohesionToCentroid, duck.knobs.cohesionWeight));
-    force = add(force, scale(cohesion, duck.knobs.cohesionWeight * 0.55));
+    force = add(
+      force,
+      scale(cohesionToCentroid, duck.knobs.cohesionWeight * GLOBAL_KNOBS.centroidPullMultiplier),
+    );
+    force = add(
+      force,
+      scale(cohesion, duck.knobs.cohesionWeight * GLOBAL_KNOBS.localCohesionMultiplier),
+    );
     force = add(force, scale(alignment, duck.knobs.alignmentWeight));
-    force = add(force, scale(normalizedFlockVelocity, 0.4));
+    force = add(force, scale(normalizedFlockVelocity, GLOBAL_KNOBS.flockVelocityBlend));
     force = add(force, scale(leaderDrift, leaderDriftScale));
     force = add(force, familyForce);
     force = add(force, wall);
