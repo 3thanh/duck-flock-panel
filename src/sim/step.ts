@@ -1,0 +1,557 @@
+import { GLOBAL_KNOBS, ROLE_WEIGHT } from "../knobs";
+import type { Bounds, Duck, Vec2, World } from "./types";
+import { nextRandom, randomWorldRange } from "./world";
+
+const TAU = Math.PI * 2;
+
+const zero = (): Vec2 => ({ x: 0, y: 0 });
+
+const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, y: a.y + b.y });
+const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
+const scale = (vector: Vec2, amount: number): Vec2 => ({
+  x: vector.x * amount,
+  y: vector.y * amount,
+});
+const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
+const length = (vector: Vec2) => Math.hypot(vector.x, vector.y);
+const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Kept in sync with `stepWorld` clamp; main loop should use the same bounds so wall-clock and sim time stay aligned. */
+export const STEP_DT_MIN_SECONDS = 1 / 240;
+export const STEP_DT_MAX_SECONDS = 1 / 24;
+
+const normalize = (vector: Vec2): Vec2 => {
+  const magnitude = length(vector);
+  if (magnitude < 1e-5) {
+    return zero();
+  }
+
+  return scale(vector, 1 / magnitude);
+};
+
+const angleToVector = (angle: number): Vec2 => ({
+  x: Math.cos(angle),
+  y: Math.sin(angle),
+});
+
+const clampPoint = (bounds: Bounds, point: Vec2, margin: number): Vec2 => ({
+  x: clamp(point.x, margin, bounds.width - margin),
+  y: clamp(point.y, margin, bounds.height - margin),
+});
+
+const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
+
+const lerpVec = (from: Vec2, to: Vec2, amount: number): Vec2 => ({
+  x: lerp(from.x, to.x, amount),
+  y: lerp(from.y, to.y, amount),
+});
+
+const angleDelta = (current: number, target: number) => {
+  let delta = (target - current + Math.PI) % TAU;
+  if (delta < 0) {
+    delta += TAU;
+  }
+  return delta - Math.PI;
+};
+
+const weightedCentroid = (ducks: Duck[]): Vec2 => {
+  let totalWeight = 0;
+  const centroid = zero();
+
+  ducks.forEach((duck) => {
+    const weight = ROLE_WEIGHT[duck.role];
+    centroid.x += duck.position.x * weight;
+    centroid.y += duck.position.y * weight;
+    totalWeight += weight;
+  });
+
+  if (totalWeight === 0) {
+    return centroid;
+  }
+
+  centroid.x /= totalWeight;
+  centroid.y /= totalWeight;
+  return centroid;
+};
+
+const meanVelocity = (ducks: Duck[]): Vec2 => {
+  const total = zero();
+
+  ducks.forEach((duck) => {
+    total.x += duck.velocity.x;
+    total.y += duck.velocity.y;
+  });
+
+  if (ducks.length === 0) {
+    return total;
+  }
+
+  total.x /= ducks.length;
+  total.y /= ducks.length;
+  return total;
+};
+
+const wallForce = (bounds: Bounds, position: Vec2): Vec2 => {
+  const force = zero();
+  const left = position.x - GLOBAL_KNOBS.wallMargin;
+  const right = bounds.width - GLOBAL_KNOBS.wallMargin - position.x;
+  const top = position.y - GLOBAL_KNOBS.wallMargin;
+  const bottom = bounds.height - GLOBAL_KNOBS.wallMargin - position.y;
+
+  if (left < GLOBAL_KNOBS.wallRepelDistance) {
+    force.x += ((GLOBAL_KNOBS.wallRepelDistance - left) / GLOBAL_KNOBS.wallRepelDistance) * GLOBAL_KNOBS.wallRepelWeight;
+  }
+  if (right < GLOBAL_KNOBS.wallRepelDistance) {
+    force.x -= ((GLOBAL_KNOBS.wallRepelDistance - right) / GLOBAL_KNOBS.wallRepelDistance) * GLOBAL_KNOBS.wallRepelWeight;
+  }
+  if (top < GLOBAL_KNOBS.wallRepelDistance) {
+    force.y += ((GLOBAL_KNOBS.wallRepelDistance - top) / GLOBAL_KNOBS.wallRepelDistance) * GLOBAL_KNOBS.wallRepelWeight;
+  }
+  if (bottom < GLOBAL_KNOBS.wallRepelDistance) {
+    force.y -= ((GLOBAL_KNOBS.wallRepelDistance - bottom) / GLOBAL_KNOBS.wallRepelDistance) * GLOBAL_KNOBS.wallRepelWeight;
+  }
+
+  return force;
+};
+
+const computeMouseBias = (world: World, centroid: Vec2, dt: number) => {
+  const { mouse } = world;
+  const rawSpeed = length(mouse.velocity);
+  const cursorVector = sub(mouse.position, centroid);
+  const cursorDistance = length(cursorVector);
+  const cursorPull = normalize(cursorVector);
+  const velocityPull = normalize(mouse.velocity);
+  const stillRatio = clamp(rawSpeed / GLOBAL_KNOBS.cursorStillSpeed, 0, 1);
+  mouse.stillness = 1 - stillRatio;
+
+  const visibleInfluence =
+    mouse.inside && cursorDistance > 1
+      ? clamp(1 - cursorDistance / Math.max(GLOBAL_KNOBS.cursorInfluenceDistance, 1), 0.15, 1)
+      : 0;
+
+  const desired =
+    visibleInfluence > 0
+      ? add(
+          scale(cursorPull, GLOBAL_KNOBS.cursorPullWeight * visibleInfluence),
+          scale(velocityPull, GLOBAL_KNOBS.cursorVelocityWeight * visibleInfluence * stillRatio),
+        )
+      : zero();
+
+  const factor = 1 - Math.exp(-dt / GLOBAL_KNOBS.cursorBiasTauSeconds);
+  mouse.smoothBias = lerpVec(mouse.smoothBias, desired, factor);
+};
+
+const pickLeader = (ducks: Duck[], preference: Duck["leaderPreference"]) => {
+  return ducks.find((duck) => duck.id === preference) ?? ducks[0];
+};
+
+const makeWaypointChain = (world: World, from: Vec2, to: Vec2) => {
+  const waypointCount = Math.round(
+    randomWorldRange(world, GLOBAL_KNOBS.catchupWaypointMin, GLOBAL_KNOBS.catchupWaypointMax),
+  );
+  const direction = normalize(sub(to, from));
+  const sideways = { x: -direction.y, y: direction.x };
+  const waypoints: Vec2[] = [];
+
+  for (let index = 1; index <= waypointCount; index += 1) {
+    const t = index / (waypointCount + 1);
+    const jitter = randomWorldRange(world, -GLOBAL_KNOBS.catchupWaypointJitter, GLOBAL_KNOBS.catchupWaypointJitter);
+    const waypoint = add(
+      lerpVec(from, to, t),
+      scale(sideways, jitter * (index % 2 === 0 ? 0.65 : 1)),
+    );
+    waypoints.push(clampPoint(world.bounds, waypoint, GLOBAL_KNOBS.wallMargin));
+  }
+
+  waypoints.push(clampPoint(world.bounds, to, GLOBAL_KNOBS.wallMargin));
+  return waypoints;
+};
+
+const beginLaggard = (world: World, duck: Duck, centroid: Vec2) => {
+  duck.mode = "laggard";
+  duck.laggard.active = true;
+  duck.laggard.staleCentroid = { ...centroid };
+  duck.laggard.distractionDir = angleToVector(randomWorldRange(world, 0, TAU));
+  duck.laggard.distractionTimer = randomWorldRange(
+    world,
+    GLOBAL_KNOBS.laggardDistractionMin,
+    GLOBAL_KNOBS.laggardDistractionMax,
+  );
+  duck.laggard.wakeTimer = randomWorldRange(world, GLOBAL_KNOBS.laggardWakeMin, GLOBAL_KNOBS.laggardWakeMax);
+  duck.laggard.recomputeTimer = GLOBAL_KNOBS.laggardRecomputeSeconds;
+  duck.laggard.waypoints = [];
+};
+
+const wakeLaggard = (world: World, duck: Duck, target: Vec2, panic: boolean) => {
+  duck.laggard.active = false;
+  duck.mode = panic ? "panic" : "catchup";
+  duck.laggard.waypoints = makeWaypointChain(world, duck.position, target);
+  duck.laggard.recomputeTimer = GLOBAL_KNOBS.laggardRecomputeSeconds;
+};
+
+const updatePauseState = (
+  world: World,
+  duck: Duck,
+  neighborStates: Duck[],
+  dt: number,
+  selfIndex: number,
+  indexById: Map<string, number>,
+) => {
+  duck.mimicryCooldown -= dt;
+
+  if (duck.pauseTimer > 0) {
+    duck.pauseTimer = Math.max(0, duck.pauseTimer - dt);
+    if (duck.pauseTimer === 0 && duck.mode === "paused") {
+      duck.mode = "normal";
+    }
+  }
+
+  if (duck.mode === "panic" || duck.mode === "catchup" || duck.mode === "laggard") {
+    return;
+  }
+
+  if (duck.pauseTimer <= 0 && nextRandom(world) < duck.knobs.pauseRate * dt) {
+    duck.pauseTimer = randomWorldRange(world, duck.knobs.pauseDurationMin, duck.knobs.pauseDurationMax);
+    duck.mode = "paused";
+  }
+
+  if (duck.mimicryCooldown > 0) {
+    return;
+  }
+
+  let bestNeighborIsPaused = false;
+  let bestAffinity = 0;
+
+  neighborStates.forEach((neighbor) => {
+    const neighborIndex = indexById.get(neighbor.id);
+    if (neighborIndex === undefined) {
+      return;
+    }
+    const affinity = world.affinities[selfIndex]?.[neighborIndex] ?? 0;
+    if (affinity > bestAffinity && distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius) {
+      bestAffinity = affinity;
+      bestNeighborIsPaused = neighbor.pauseTimer > 0;
+    }
+  });
+
+  duck.mimicryCooldown = randomWorldRange(world, 0.4, 1.1);
+  if (bestAffinity < 0.72) {
+    return;
+  }
+
+  const chance = duck.knobs.mimicryRate * bestAffinity * dt * 8;
+  if (nextRandom(world) >= chance) {
+    return;
+  }
+
+  if (bestNeighborIsPaused) {
+    duck.pauseTimer = Math.max(duck.pauseTimer, randomWorldRange(world, 0.12, 0.36));
+    duck.mode = "paused";
+    return;
+  }
+
+  if (duck.pauseTimer > 0) {
+    duck.pauseTimer = 0;
+    duck.mode = "normal";
+  }
+};
+
+const chooseCatchupTarget = (duck: Duck, ducks: Duck[], centroid: Vec2): Vec2 => {
+  if (duck.role === "duckling" && duck.mamaId) {
+    return ducks.find((candidate) => candidate.id === duck.mamaId)?.position ?? centroid;
+  }
+
+  return centroid;
+};
+
+export const stepWorld = (world: World, dt: number) => {
+  const stepDt = clamp(dt, STEP_DT_MIN_SECONDS, STEP_DT_MAX_SECONDS);
+  world.time += stepDt;
+
+  const ducks = world.ducks;
+  const indexById = new Map<string, number>();
+  ducks.forEach((d, i) => indexById.set(d.id, i));
+
+  const centroid = weightedCentroid(ducks);
+  const flockVelocity = meanVelocity(ducks);
+  const normalizedFlockVelocity = normalize(flockVelocity);
+  const leaders = ducks.filter((duck) => duck.role === "leader");
+  const mamas = ducks.filter((duck) => duck.role === "mama");
+
+  computeMouseBias(world, centroid, stepDt);
+
+  ducks.forEach((duck, selfIndex) => {
+    const neighbors = ducks.filter((candidate) => candidate.id !== duck.id);
+    updatePauseState(world, duck, neighbors, stepDt, selfIndex, indexById);
+
+    if (
+      duck.role !== "leader" &&
+      !duck.laggard.active &&
+      duck.mode !== "catchup" &&
+      duck.mode !== "panic" &&
+      nextRandom(world) < GLOBAL_KNOBS.laggardChancePerSecond * stepDt * (1.25 - duck.knobs.laggardResistance)
+    ) {
+      beginLaggard(world, duck, centroid);
+    }
+
+    let separation = zero();
+    let alignment = zero();
+    let cohesion = zero();
+    let neighborCount = 0;
+    let alignmentCount = 0;
+    let closeNeighborCount = 0;
+
+    neighbors.forEach((neighbor) => {
+      const offset = sub(duck.position, neighbor.position);
+      const gap = length(offset);
+
+      if (gap < GLOBAL_KNOBS.neighborRadius && gap > 0.001) {
+        separation = add(separation, scale(normalize(offset), 1 - gap / GLOBAL_KNOBS.neighborRadius));
+        closeNeighborCount += 1;
+      }
+
+      if (gap < GLOBAL_KNOBS.alignmentRadius) {
+        alignment = add(alignment, neighbor.velocity);
+        alignmentCount += 1;
+      }
+
+      if (gap < GLOBAL_KNOBS.cohesionRadius) {
+        const affinityIndex = indexById.get(neighbor.id);
+        if (affinityIndex !== undefined) {
+          const affinity = world.affinities[selfIndex]?.[affinityIndex] ?? 0.4;
+          cohesion = add(cohesion, scale(sub(neighbor.position, duck.position), affinity));
+          neighborCount += 1;
+        }
+      }
+    });
+
+    if (closeNeighborCount > 0) {
+      separation = scale(separation, 1 / closeNeighborCount);
+    }
+    if (alignmentCount > 0) {
+      alignment = scale(alignment, 1 / alignmentCount);
+      alignment = normalize(alignment);
+    }
+    if (neighborCount > 0) {
+      cohesion = scale(cohesion, 1 / neighborCount);
+      cohesion = normalize(cohesion);
+    }
+
+    const cohesionToCentroid = normalize(sub(centroid, duck.position));
+    const preferredLeader = pickLeader(leaders, duck.leaderPreference);
+    const leaderDrift =
+      duck.role === "leader" ? zero() : normalize(sub(preferredLeader.position, duck.position));
+
+    const wall = wallForce(world.bounds, duck.position);
+    duck.wanderAngle += randomWorldRange(world, -1.4, 1.4) * duck.knobs.sidewaysNoise * stepDt;
+    const wander = scale(angleToVector(duck.wanderAngle + Math.PI * 0.5), duck.knobs.sidewaysNoise);
+
+    let familyForce = zero();
+    let desiredSpeed = duck.knobs.maxSpeed;
+    let alertness = 0;
+
+    if (duck.role === "mama") {
+      const ducklings = ducks.filter((candidate) => candidate.mamaId === duck.id);
+      const furthestKidGap = ducklings.reduce((maxGap, duckling) => {
+        return Math.max(maxGap, distance(duck.position, duckling.position));
+      }, 0);
+
+      if (furthestKidGap > GLOBAL_KNOBS.mamaSlowGap) {
+        desiredSpeed *= 0.66;
+        alertness = 0.65;
+      }
+
+      ducklings.forEach((duckling) => {
+        const toKid = sub(duckling.position, duck.position);
+        const gap = length(toKid);
+        if (gap > 1) {
+          familyForce = add(
+            familyForce,
+            scale(normalize(toKid), Math.min(1.15, gap / GLOBAL_KNOBS.familyProtectRadius)),
+          );
+        }
+      });
+
+      const nearbyForeignKids = ducks.filter(
+        (candidate) =>
+          candidate.role === "duckling" &&
+          candidate.mamaId !== duck.id &&
+          distance(candidate.position, duck.position) < GLOBAL_KNOBS.familyProtectRadius,
+      );
+      nearbyForeignKids.forEach((duckling) => {
+        familyForce = add(
+          familyForce,
+          scale(normalize(sub(duckling.position, duck.position)), GLOBAL_KNOBS.mamaGlobalKidResponse),
+        );
+      });
+    }
+
+    if (duck.role === "duckling" && duck.mamaId) {
+      const mama = mamas.find((candidate) => candidate.id === duck.mamaId);
+      if (mama) {
+        const toMama = sub(mama.position, duck.position);
+        const mamaGap = length(toMama);
+        const mamaSpeed = length(mama.velocity);
+        familyForce = add(familyForce, scale(normalize(toMama), 1.3));
+
+        if (mamaGap > GLOBAL_KNOBS.kidSprintGap && mamaSpeed < mama.knobs.maxSpeed * 0.8) {
+          desiredSpeed = duck.knobs.sprintSpeed;
+          alertness = 1;
+          duck.mode = duck.mode === "laggard" ? "panic" : "catchup";
+        }
+      }
+    }
+
+    const shouldWake =
+      duck.laggard.active &&
+      (duck.laggard.wakeTimer <= 0 ||
+        distance(duck.position, centroid) > GLOBAL_KNOBS.panicCentroidDistance ||
+        leaders.some((leader) => distance(duck.position, leader.position) > GLOBAL_KNOBS.panicLeaderDistance) ||
+        (duck.mamaId !== null &&
+          mamas.some((mama) => mama.id === duck.mamaId && distance(duck.position, mama.position) > GLOBAL_KNOBS.panicMamaDistance)));
+
+    if (duck.laggard.active) {
+      duck.laggard.distractionTimer -= stepDt;
+      duck.laggard.wakeTimer -= stepDt;
+      duck.laggard.recomputeTimer -= stepDt;
+
+      if (duck.laggard.distractionTimer <= 0) {
+        duck.laggard.distractionDir = angleToVector(randomWorldRange(world, 0, TAU));
+        duck.laggard.distractionTimer = randomWorldRange(
+          world,
+          GLOBAL_KNOBS.laggardDistractionMin,
+          GLOBAL_KNOBS.laggardDistractionMax,
+        );
+      }
+
+      if (shouldWake) {
+        const catchupTarget = chooseCatchupTarget(duck, ducks, centroid);
+        const panic = distance(duck.position, catchupTarget) > GLOBAL_KNOBS.panicCentroidDistance;
+        wakeLaggard(world, duck, catchupTarget, panic);
+      }
+    }
+
+    if (duck.mode === "catchup" || duck.mode === "panic") {
+      duck.laggard.recomputeTimer -= stepDt;
+      if (duck.laggard.recomputeTimer <= 0) {
+        duck.laggard.recomputeTimer = GLOBAL_KNOBS.laggardRecomputeSeconds;
+        duck.laggard.waypoints = makeWaypointChain(world, duck.position, chooseCatchupTarget(duck, ducks, centroid));
+      }
+
+      const nextWaypoint = duck.laggard.waypoints[0];
+      if (nextWaypoint) {
+        const toWaypoint = sub(nextWaypoint, duck.position);
+        if (length(toWaypoint) < duck.knobs.radius + 8) {
+          duck.laggard.waypoints.shift();
+        } else {
+          familyForce = add(familyForce, scale(normalize(toWaypoint), duck.mode === "panic" ? 2.3 : 1.55));
+          desiredSpeed = duck.knobs.sprintSpeed;
+          alertness = 1;
+        }
+      } else if (duck.mode === "catchup") {
+        duck.mode = duck.pauseTimer > 0 ? "paused" : "normal";
+      } else {
+        duck.mode = "normal";
+      }
+    }
+
+    let force = zero();
+    force = add(force, scale(separation, duck.knobs.separationWeight));
+    force = add(force, scale(cohesionToCentroid, duck.knobs.cohesionWeight));
+    force = add(force, scale(cohesion, duck.knobs.cohesionWeight * 0.55));
+    force = add(force, scale(alignment, duck.knobs.alignmentWeight));
+    force = add(force, scale(normalizedFlockVelocity, 0.4));
+    force = add(force, scale(leaderDrift, GLOBAL_KNOBS.leaderSplitWeight));
+    force = add(force, familyForce);
+    force = add(force, wall);
+    force = add(force, wander);
+
+    const mouseFactor =
+      duck.mode === "panic" ? 0.95 : duck.mode === "laggard" ? 0.22 : duck.knobs.mouseResponse;
+    force = add(force, scale(world.mouse.smoothBias, mouseFactor));
+
+    if (duck.laggard.active) {
+      const staleForce = normalize(sub(duck.laggard.staleCentroid, duck.position));
+      force = add(force, scale(staleForce, 0.28));
+      force = add(force, scale(duck.laggard.distractionDir, 0.8));
+      desiredSpeed *= 0.7;
+    }
+
+    if (duck.mode === "paused") {
+      desiredSpeed *= 0.18;
+      force = add(force, scale(normalize(force), 0.08));
+    }
+
+    if (duck.role === "leader") {
+      const partner = leaders.find((candidate) => candidate.id !== duck.id);
+      if (partner) {
+        force = add(force, scale(normalize(sub(partner.position, duck.position)), 0.4));
+      }
+      force = add(force, scale(world.mouse.smoothBias, 0.5));
+    }
+
+    const desiredVelocity = scale(normalize(force), desiredSpeed);
+    const velocityDelta = sub(desiredVelocity, duck.velocity);
+    const accelLimit = duck.knobs.accel * stepDt * (duck.mode === "panic" ? 1.5 : 1);
+    const deltaMagnitude = length(velocityDelta);
+    const appliedDelta =
+      deltaMagnitude > accelLimit && deltaMagnitude > 0
+        ? scale(velocityDelta, accelLimit / deltaMagnitude)
+        : velocityDelta;
+
+    duck.velocity = add(duck.velocity, appliedDelta);
+    const speed = length(duck.velocity);
+    const speedLimit = desiredSpeed * (duck.mode === "paused" ? 0.35 : 1);
+    if (speed > speedLimit && speed > 0) {
+      duck.velocity = scale(duck.velocity, speedLimit / speed);
+    }
+
+    duck.position = add(duck.position, scale(duck.velocity, stepDt));
+
+    const bounded = clampPoint(world.bounds, duck.position, duck.knobs.radius + 3);
+    if (bounded.x !== duck.position.x) {
+      duck.position.x = bounded.x;
+      duck.velocity.x *= -0.28;
+    }
+    if (bounded.y !== duck.position.y) {
+      duck.position.y = bounded.y;
+      duck.velocity.y *= -0.28;
+    }
+
+    const newSpeed = length(duck.velocity);
+    const speedTau = 0.09;
+    const speedBlend = 1 - Math.exp(-stepDt / speedTau);
+    duck.displaySpeed += (newSpeed - duck.displaySpeed) * speedBlend;
+    const visualSpeed = duck.displaySpeed;
+
+    if (newSpeed > 1) {
+      const targetFacing = Math.atan2(duck.velocity.y, duck.velocity.x);
+      const deltaFacing = angleDelta(duck.facing, targetFacing);
+      duck.facing += deltaFacing * Math.min(1, stepDt * 9);
+      duck.heading = targetFacing;
+      if (Math.abs(deltaFacing) > 0.5 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
+        duck.turnTimer = 0.18;
+      }
+    }
+
+    duck.turnTimer = Math.max(0, duck.turnTimer - stepDt);
+
+    if (duck.turnTimer > 0 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
+      duck.animation = "turn";
+    } else if (duck.mode === "panic" || alertness > 0.85) {
+      duck.animation = "alert";
+    } else if (visualSpeed < 10) {
+      duck.animation = "idle";
+    } else if (visualSpeed > duck.knobs.maxSpeed * 0.92) {
+      duck.animation = "run";
+    } else {
+      duck.animation = "walk";
+    }
+
+    const forward = angleToVector(duck.facing);
+    if (dot(forward, normalize(force)) < -0.2 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
+      duck.animation = "turn";
+    }
+  });
+};
