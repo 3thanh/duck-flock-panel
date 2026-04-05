@@ -6,8 +6,8 @@ export const LEG_SHOE_SCALE = 1.52 * 1.1;
 /**
  * Shoe-only vertical scale (< 1 shortens the sprite on Y). Leg drawing stays uniform
  * `LEG_SHOE_SCALE`; no sole-to-ground alignment — pivot remains the hip.
+ * Tune with sprite edits for an L-shaped profile.
  */
-/** <1 squashes shoe height; tune with sprite edits for an L-shaped profile. */
 export const SHOE_VERTICAL_SCALE = 0.76;
 
 export type ShoeKind =
@@ -32,6 +32,9 @@ const SHOE_ORDER: readonly ShoeKind[] = [
   "hoka",
   "newBalance",
 ];
+
+/** All shoe variants (for tooling / sheets). */
+export const ALL_SHOE_KINDS: readonly ShoeKind[] = SHOE_ORDER;
 
 export function shoeForDuck(duck: Duck): ShoeKind {
   let h = 0;
