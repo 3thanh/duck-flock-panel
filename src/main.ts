@@ -81,7 +81,7 @@ const drawBackground = () => {
 };
 
 const drawMouseInfluence = () => {
-  if (!world.mouse.inside) {
+  if (!world.mouse.inside || !world.mouse.pointerDecorVisible) {
     return;
   }
 

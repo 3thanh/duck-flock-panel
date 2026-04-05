@@ -116,6 +116,11 @@ export type MouseState = {
   velocity: Vec2;
   smoothBias: Vec2;
   stillness: number;
+  /**
+   * Circle/crosshair only before the first deliberate move on this hover.
+   * Ducks still follow `smoothBias` either way.
+   */
+  pointerDecorVisible: boolean;
 };
 
 export type World = {

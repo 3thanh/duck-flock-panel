@@ -88,6 +88,7 @@ const createMouseState = (bounds: Bounds): MouseState => {
     velocity: { x: 0, y: 0 },
     smoothBias: { x: 0, y: 0 },
     stillness: 1,
+    pointerDecorVisible: true,
   };
 };
 
