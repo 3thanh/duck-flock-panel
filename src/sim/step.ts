@@ -17,6 +17,34 @@ const length = (vector: Vec2) => Math.hypot(vector.x, vector.y);
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Steer moving grazers away from other ducks’ recent crumbs (local memory only). */
+const grazeCrumbRepel = (world: World, duck: Duck): Vec2 => {
+  if (duck.mode !== "grazing") {
+    return zero();
+  }
+
+  const radius = GLOBAL_KNOBS.grazeCrumbAvoidRadius;
+  let sum = zero();
+
+  for (const crumb of world.recentGrazeCrumbs) {
+    if (crumb.ownerId === duck.id) {
+      continue;
+    }
+
+    const spot = { x: crumb.x, y: crumb.y };
+    const gap = distance(duck.position, spot);
+    if (gap >= radius || gap < 0.2) {
+      continue;
+    }
+
+    const away = normalize(sub(duck.position, spot));
+    const falloff = 1 - gap / radius;
+    sum = add(sum, scale(away, falloff * falloff * GLOBAL_KNOBS.grazeCrumbRepelWeight));
+  }
+
+  return sum;
+};
+
 /** Kept in sync with `stepWorld` clamp; main loop should use the same bounds so wall-clock and sim time stay aligned. */
 export const STEP_DT_MIN_SECONDS = 1 / 240;
 export const STEP_DT_MAX_SECONDS = 1 / 24;
@@ -239,6 +267,7 @@ const updatePauseState = (
     } else {
       duck.grazeTimer = duration;
       duck.mode = "grazing";
+      duck.wanderAngle += randomWorldRange(world, -Math.PI * 0.72, Math.PI * 0.72);
     }
   }
 
@@ -298,6 +327,14 @@ const chooseCatchupTarget = (duck: Duck, ducks: Duck[], centroid: Vec2): Vec2 =>
 export const stepWorld = (world: World, dt: number) => {
   const stepDt = clamp(dt, STEP_DT_MIN_SECONDS, STEP_DT_MAX_SECONDS);
   world.time += stepDt;
+
+  const crumbTtl = GLOBAL_KNOBS.grazeCrumbMemorySeconds;
+  world.recentGrazeCrumbs = world.recentGrazeCrumbs.filter((c) => world.time - c.time < crumbTtl);
+  const maxCrumbs = GLOBAL_KNOBS.grazeCrumbMaxEntries;
+  if (world.recentGrazeCrumbs.length > maxCrumbs) {
+    world.recentGrazeCrumbs.sort((a, b) => a.time - b.time);
+    world.recentGrazeCrumbs.splice(0, world.recentGrazeCrumbs.length - maxCrumbs);
+  }
 
   const ducks = world.ducks;
   const indexById = new Map<string, number>();
@@ -413,12 +450,17 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     const wall = wallForce(world.bounds, duck.position);
+    const grazingWander = duck.mode === "grazing" ? 1.28 : 1;
     duck.wanderAngle +=
       randomWorldRange(world, -2.25, 2.25) *
       duck.knobs.sidewaysNoise *
       duck.agent.wanderChaos *
+      grazingWander *
       stepDt;
-    const wander = scale(angleToVector(duck.wanderAngle + Math.PI * 0.5), duck.knobs.sidewaysNoise);
+    const wander = scale(
+      angleToVector(duck.wanderAngle + Math.PI * 0.5),
+      duck.knobs.sidewaysNoise * grazingWander,
+    );
 
     let familyForce = zero();
     let desiredSpeed = duck.knobs.maxSpeed;
@@ -569,6 +611,7 @@ export const stepWorld = (world: World, dt: number) => {
     force = add(force, familyForce);
     force = add(force, wall);
     force = add(force, wander);
+    force = add(force, grazeCrumbRepel(world, duck));
 
     const mouseFactor =
       duck.mode === "panic"
@@ -640,6 +683,22 @@ export const stepWorld = (world: World, dt: number) => {
     if (bounded.y !== duck.position.y) {
       duck.position.y = bounded.y;
       duck.velocity.y *= -0.28;
+    }
+
+    const foraging =
+      (duck.mode === "grazing" && duck.grazeTimer > 0) ||
+      (duck.mode === "paused" && duck.pauseTimer > 0);
+    if (
+      foraging &&
+      world.time - duck.lastGrazeCrumbTime >= GLOBAL_KNOBS.grazeCrumbSampleInterval
+    ) {
+      world.recentGrazeCrumbs.push({
+        x: duck.position.x,
+        y: duck.position.y,
+        time: world.time,
+        ownerId: duck.id,
+      });
+      duck.lastGrazeCrumbTime = world.time;
     }
 
     const newSpeed = length(duck.velocity);

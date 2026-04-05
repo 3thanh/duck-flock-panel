@@ -96,6 +96,8 @@ export type Duck = {
   colorSeed: number;
   pauseTimer: number;
   grazeTimer: number;
+  /** Last `world.time` this duck dropped a local graze crumb while paused/grazing. */
+  lastGrazeCrumbTime: number;
   mimicryCooldown: number;
   turnTimer: number;
   /** Distance-integrated phase so walk cycles advance smoothly with travel, not world X/Y. */
@@ -108,6 +110,14 @@ export type Duck = {
   laggard: LaggardState;
   knobs: DuckRuntimeKnobs;
   agent: DuckAgent;
+};
+
+/** Short-lived record that someone foraged here; fades from memory (no persistence). */
+export type GrazeCrumb = {
+  x: number;
+  y: number;
+  time: number;
+  ownerId: string;
 };
 
 export type MouseState = {
@@ -130,4 +140,5 @@ export type World = {
   affinities: number[][];
   time: number;
   rngState: number;
+  recentGrazeCrumbs: GrazeCrumb[];
 };

@@ -60,6 +60,16 @@ export type GlobalKnobs = {
   localCohesionMultiplier: number;
   /** Blend of mean flock velocity into each duck's steering. */
   flockVelocityBlend: number;
+  /** How long a graze crumb affects others’ choice of spot (seconds). */
+  grazeCrumbMemorySeconds: number;
+  /** How often a foraging duck drops a crumb while paused/grazing. */
+  grazeCrumbSampleInterval: number;
+  /** Moving grazers steer away from others’ crumbs within this radius. */
+  grazeCrumbAvoidRadius: number;
+  /** Strength of steering away from recent foreign crumbs while grazing. */
+  grazeCrumbRepelWeight: number;
+  /** Safety cap on crumb list length. */
+  grazeCrumbMaxEntries: number;
 };
 
 export const ROLE_KNOBS: RoleKnobs = {
@@ -71,7 +81,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.248,
     pauseDurationMin: 0.5,
     pauseDurationMax: 2.37,
-    grazeRate: 0.135,
+    grazeRate: 0.178,
     grazeDurationMin: 0.68,
     grazeDurationMax: 2.85,
     grazeSpeedScale: 0.36,
@@ -92,7 +102,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.203,
     pauseDurationMin: 0.27,
     pauseDurationMax: 1.25,
-    grazeRate: 0.165,
+    grazeRate: 0.218,
     grazeDurationMin: 0.75,
     grazeDurationMax: 3,
     grazeSpeedScale: 0.34,
@@ -113,7 +123,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.495,
     pauseDurationMin: 0.36,
     pauseDurationMax: 1.92,
-    grazeRate: 0.24,
+    grazeRate: 0.315,
     grazeDurationMin: 0.83,
     grazeDurationMax: 3.3,
     grazeSpeedScale: 0.4,
@@ -134,7 +144,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.36,
     pauseDurationMin: 0.27,
     pauseDurationMax: 1.53,
-    grazeRate: 0.195,
+    grazeRate: 0.256,
     grazeDurationMin: 0.72,
     grazeDurationMax: 2.93,
     grazeSpeedScale: 0.38,
@@ -197,6 +207,11 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   centroidPullMultiplier: 0.4,
   localCohesionMultiplier: 0.88,
   flockVelocityBlend: 0.58,
+  grazeCrumbMemorySeconds: 6.2,
+  grazeCrumbSampleInterval: 0.17,
+  grazeCrumbAvoidRadius: 104,
+  grazeCrumbRepelWeight: 1.52,
+  grazeCrumbMaxEntries: 220,
 };
 
 export const ROLE_WEIGHT: Record<DuckRole, number> = {

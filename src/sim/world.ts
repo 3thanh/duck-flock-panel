@@ -41,7 +41,7 @@ const varyRuntimeKnobs = (rand: () => number, base: DuckRuntimeKnobs): DuckRunti
     pauseRate: clamp(base.pauseRate * (0.62 + rand() * 0.68), 0.04, 0.62),
     pauseDurationMin: m(base.pauseDurationMin, 0.14, base.pauseDurationMin * 0.55, base.pauseDurationMin * 1.35),
     pauseDurationMax: m(base.pauseDurationMax, 0.12, base.pauseDurationMax * 0.65, base.pauseDurationMax * 1.28),
-    grazeRate: clamp(base.grazeRate * (0.58 + rand() * 0.72), 0.04, 0.38),
+    grazeRate: clamp(base.grazeRate * (0.58 + rand() * 0.72), 0.04, 0.52),
     grazeDurationMin: m(base.grazeDurationMin, 0.12, base.grazeDurationMin * 0.6, base.grazeDurationMin * 1.3),
     grazeDurationMax: m(base.grazeDurationMax, 0.1, base.grazeDurationMax * 0.7, base.grazeDurationMax * 1.22),
     grazeSpeedScale: clamp(base.grazeSpeedScale * (0.75 + rand() * 0.45), 0.22, 0.52),
@@ -121,6 +121,7 @@ const makeDuck = (
     colorSeed: rand(),
     pauseTimer: 0,
     grazeTimer: 0,
+    lastGrazeCrumbTime: -1e9,
     mimicryCooldown: randomRange(rand, 0.1, 1.2),
     turnTimer: 0,
     stridePhase: rand() * TAU,
@@ -260,6 +261,7 @@ export const createWorld = (bounds: Bounds): World => {
     affinities,
     time: 0,
     rngState: seed >>> 0,
+    recentGrazeCrumbs: [],
   };
 };
 
@@ -286,5 +288,10 @@ export const resizeWorld = (world: World, bounds: Bounds) => {
 
   world.mouse.position.x *= scaleX;
   world.mouse.position.y *= scaleY;
+  world.recentGrazeCrumbs = world.recentGrazeCrumbs.map((crumb) => ({
+    ...crumb,
+    x: crumb.x * scaleX,
+    y: crumb.y * scaleY,
+  }));
   world.bounds = bounds;
 };
