@@ -93,6 +93,10 @@ function rubberFillColor(ix: number, iy: number): string {
 }
 
 export function resolveAngle(duck: Duck): number {
+  if (Number.isFinite(duck.renderFacing)) {
+    return duck.renderFacing;
+  }
+
   if (Number.isFinite(duck.facing)) {
     return duck.facing;
   }
@@ -399,7 +403,7 @@ function drawVariantDuck(p: DrawDuckParams): void {
   const anchorY = -27;
   ctx.translate(anchorX, anchorY);
 
-  drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode, state);
+  drawGroundShadow(ctx, 17, 34.6, speedNorm, tau, mode, state);
 
   const shoeOn = true;
   drawLeg(ctx, 11, 27, lx, ly, shoeOn);
