@@ -4,9 +4,6 @@ import { nextRandom, randomWorldRange } from "./world";
 
 const TAU = Math.PI * 2;
 
-/** Grazers weigh “fresh to the flock” territory this much harder (crumb repel + novelty). */
-const GRAZE_OTHERS_UNDISCOVERED_MUL = 1.25;
-
 const zero = (): Vec2 => ({ x: 0, y: 0 });
 
 const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, y: a.y + b.y });
@@ -19,44 +16,6 @@ const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
 const length = (vector: Vec2) => Math.hypot(vector.x, vector.y);
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-/** Steer grazers (and slow wanderers) away from other ducks’ recent forage spots. */
-const grazeCrumbRepel = (world: World, duck: Duck): Vec2 => {
-  const grazing = duck.mode === "grazing";
-  const slowWander =
-    duck.mode === "normal" &&
-    duck.pauseTimer <= 0 &&
-    duck.grazeTimer <= 0 &&
-    length(duck.velocity) < 26;
-  if (!grazing && !slowWander) {
-    return zero();
-  }
-
-  const weightMul = grazing ? GRAZE_OTHERS_UNDISCOVERED_MUL : 0.4;
-  const radius = GLOBAL_KNOBS.grazeCrumbAvoidRadius;
-  let sum = zero();
-
-  for (const crumb of world.recentGrazeCrumbs) {
-    if (crumb.ownerId === duck.id) {
-      continue;
-    }
-
-    const spot = { x: crumb.x, y: crumb.y };
-    const gap = distance(duck.position, spot);
-    if (gap >= radius || gap < 0.2) {
-      continue;
-    }
-
-    const away = normalize(sub(duck.position, spot));
-    const falloff = 1 - gap / radius;
-    sum = add(
-      sum,
-      scale(away, falloff * falloff * GLOBAL_KNOBS.grazeCrumbRepelWeight * weightMul),
-    );
-  }
-
-  return sum;
-};
 
 const decayAndSplatVisitField = (world: World, dt: number) => {
   const vf = world.visitField;
@@ -106,6 +65,118 @@ const noveltyExploreDirection = (world: World, position: Vec2): Vec2 => {
     return zero();
   }
   return scale(v, 1 / mag);
+};
+
+const effectiveForageAtCell = (world: World, ix: number, iy: number): number => {
+  const ff = world.forageField;
+  if (ix < 0 || iy < 0 || ix >= ff.w || iy >= ff.h) {
+    return 0.12;
+  }
+  const idx = iy * ff.w + ix;
+  const base = ff.baseQuality[idx];
+  const dep = ff.depletion[idx];
+  return base * (1 - GLOBAL_KNOBS.forageDepletionYieldMul * dep);
+};
+
+const effectiveForageAt = (world: World, position: Vec2): number => {
+  const ff = world.forageField;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+  const gx = (position.x / bw) * (ff.w - 1);
+  const gy = (position.y / bh) * (ff.h - 1);
+  const ix = clamp(Math.floor(gx), 0, ff.w - 2);
+  const iy = clamp(Math.floor(gy), 0, ff.h - 2);
+  const tx = gx - ix;
+  const ty = gy - iy;
+  const e = (i: number, j: number) => effectiveForageAtCell(world, i, j);
+  const v0 = e(ix, iy) * (1 - tx) + e(ix + 1, iy) * tx;
+  const v1 = e(ix, iy + 1) * (1 - tx) + e(ix + 1, iy + 1) * tx;
+  return v0 * (1 - ty) + v1 * ty;
+};
+
+const localMaxEffectiveForage = (world: World, position: Vec2): number => {
+  const ff = world.forageField;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+  const cx = Math.round((position.x / bw) * (ff.w - 1));
+  const cy = Math.round((position.y / bh) * (ff.h - 1));
+  const R = GLOBAL_KNOBS.forageLocalCompareRadiusCells;
+  let maxV = 0;
+  for (let dy = -R; dy <= R; dy += 1) {
+    for (let dx = -R; dx <= R; dx += 1) {
+      maxV = Math.max(maxV, effectiveForageAtCell(world, cx + dx, cy + dy));
+    }
+  }
+  return maxV;
+};
+
+const grazeCommitMultiplier = (world: World, duck: Duck): number => {
+  const eff = effectiveForageAt(world, duck.position);
+  const peak = localMaxEffectiveForage(world, duck.position);
+  const ratio = eff / Math.max(0.055, peak);
+  const shaped = Math.pow(clamp(ratio, 0, 1), GLOBAL_KNOBS.grazeCommitCurvePower);
+  const lo = GLOBAL_KNOBS.grazeCommitMinMul;
+  const hi = GLOBAL_KNOBS.grazeCommitMaxMul;
+  return lo + shaped * (hi - lo);
+};
+
+const forageAscentDirection = (world: World, position: Vec2): Vec2 => {
+  const ff = world.forageField;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+  const gxi = clamp(Math.round((position.x / bw) * (ff.w - 1)), 1, ff.w - 2);
+  const gyi = clamp(Math.round((position.y / bh) * (ff.h - 1)), 1, ff.h - 2);
+  const gx = effectiveForageAtCell(world, gxi + 1, gyi) - effectiveForageAtCell(world, gxi - 1, gyi);
+  const gy = effectiveForageAtCell(world, gxi, gyi + 1) - effectiveForageAtCell(world, gxi, gyi - 1);
+  const v = { x: gx, y: gy };
+  const mag = length(v);
+  if (mag < 1e-7) {
+    return zero();
+  }
+  return scale(v, 1 / mag);
+};
+
+const recoverAndSplatForageField = (world: World, dt: number) => {
+  const ff = world.forageField;
+  const { w, h, depletion } = ff;
+  const recover = Math.exp(-GLOBAL_KNOBS.forageDepletionRecoverPerSecond * dt);
+  for (let i = 0; i < depletion.length; i += 1) {
+    depletion[i] *= recover;
+  }
+
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+
+  for (const duck of world.ducks) {
+    const eating =
+      (duck.mode === "grazing" && duck.grazeTimer > 0) ||
+      (duck.mode === "paused" && duck.pauseTimer > 0);
+    if (!eating) {
+      continue;
+    }
+    const rate =
+      duck.mode === "paused"
+        ? GLOBAL_KNOBS.forageDepletionSplatPaused
+        : GLOBAL_KNOBS.forageDepletionSplatGrazing;
+    const splat = rate * dt;
+    const fx = (duck.position.x / bw) * w - 0.5;
+    const fy = (duck.position.y / bh) * h - 0.5;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const stamps: [number, number, number][] = [
+      [ix, iy, 0.52],
+      [ix + 1, iy, 0.16],
+      [ix - 1, iy, 0.16],
+      [ix, iy + 1, 0.08],
+      [ix, iy - 1, 0.08],
+    ];
+    for (const [cx, cy, a] of stamps) {
+      if (cx >= 0 && cx < w && cy >= 0 && cy < h) {
+        const idx = cy * w + cx;
+        depletion[idx] = Math.min(1, depletion[idx] + splat * a);
+      }
+    }
+  }
 };
 
 /** Kept in sync with `stepWorld` clamp; main loop should use the same bounds so wall-clock and sim time stay aligned. */
@@ -322,7 +393,7 @@ const updatePauseState = (
   if (idleReady && nextRandom(world) < duck.knobs.pauseRate * dt) {
     duck.pauseTimer = randomWorldRange(world, duck.knobs.pauseDurationMin, duck.knobs.pauseDurationMax);
     duck.mode = "paused";
-  } else if (idleReady && nextRandom(world) < duck.knobs.grazeRate * dt) {
+  } else if (idleReady && nextRandom(world) < duck.knobs.grazeRate * dt * grazeCommitMultiplier(world, duck)) {
     const duration = randomWorldRange(world, duck.knobs.grazeDurationMin, duck.knobs.grazeDurationMax);
     if (nextRandom(world) < duck.knobs.grazeFullPauseChance) {
       duck.pauseTimer = duration;
@@ -400,6 +471,7 @@ export const stepWorld = (world: World, dt: number) => {
   }
 
   decayAndSplatVisitField(world, stepDt);
+  recoverAndSplatForageField(world, stepDt);
 
   const ducks = world.ducks;
   const indexById = new Map<string, number>();
@@ -692,17 +764,35 @@ export const stepWorld = (world: World, dt: number) => {
       const roleMul =
         duck.role === "leader" ? 1.12 : duck.role === "duckling" ? 0.55 : 1;
       const nDir = noveltyExploreDirection(world, duck.position);
-      const grazeNoveltyMul = duck.mode === "grazing" ? GRAZE_OTHERS_UNDISCOVERED_MUL : 1;
+      const noveltyGrazeScale =
+        duck.mode === "grazing" ? GLOBAL_KNOBS.noveltyWhileGrazingScale : 1;
       const exploreMag =
         GLOBAL_KNOBS.noveltyExploreWeight *
         nearFlockBlend *
         nearFlockBlend *
         roleMul *
-        grazeNoveltyMul;
+        noveltyGrazeScale;
       force = add(force, scale(nDir, exploreMag));
     }
 
-    force = add(force, grazeCrumbRepel(world, duck));
+    const forageOk =
+      duck.mode !== "panic" && duck.mode !== "catchup" && !duck.laggard.active;
+    if (forageOk) {
+      let ascentW = 0;
+      if (duck.mode === "grazing") {
+        ascentW = GLOBAL_KNOBS.forageAscentWeightGrazing;
+      } else if (duck.mode === "normal" && duck.pauseTimer <= 0 && duck.grazeTimer <= 0) {
+        ascentW = GLOBAL_KNOBS.forageAscentWeightRoaming;
+      }
+      if (ascentW > 0) {
+        const fDir = forageAscentDirection(world, duck.position);
+        const roleForage = duck.role === "duckling" ? 0.78 : 1;
+        force = add(
+          force,
+          scale(fDir, ascentW * roleForage * nearFlockBlend * nearFlockBlend),
+        );
+      }
+    }
 
     const mouseFactor =
       duck.mode === "panic"
@@ -794,7 +884,7 @@ export const stepWorld = (world: World, dt: number) => {
 
     const newSpeed = length(duck.velocity);
 
-    const displayBlend = 1 - Math.exp(-stepDt * 6.8);
+    const displayBlend = 1 - Math.exp(-stepDt * 5.1);
     duck.displaySpeed += (newSpeed - duck.displaySpeed) * displayBlend;
 
     const forwardSpeed = Math.abs(
@@ -831,6 +921,11 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     duck.turnTimer = Math.max(0, duck.turnTimer - stepDt);
+
+    const renderDelta = angleDelta(duck.renderFacing, duck.facing);
+    const renderTurnRate =
+      duck.mode === "panic" ? 15.5 : duck.mode === "catchup" ? 11.8 : 8.2;
+    duck.renderFacing += renderDelta * Math.min(1, stepDt * renderTurnRate);
 
     if (duck.mode === "panic" || alertness > 0.85) {
       duck.animation = "alert";

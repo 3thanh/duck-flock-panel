@@ -5,6 +5,7 @@ import type {
   DuckAgent,
   DuckRole,
   DuckRuntimeKnobs,
+  ForageField,
   MouseState,
   Vec2,
   VisitField,
@@ -97,6 +98,37 @@ const createVisitField = (): VisitField => {
   return { w, h, cells: new Float32Array(w * h) };
 };
 
+const createForageField = (rand: () => number): ForageField => {
+  const w = GLOBAL_KNOBS.visitGridResolution;
+  const h = GLOBAL_KNOBS.visitGridResolution;
+  const n = w * h;
+  const baseQuality = new Float32Array(n);
+  const depletion = new Float32Array(n);
+  for (let j = 0; j < h; j += 1) {
+    for (let i = 0; i < w; i += 1) {
+      const nx = i / Math.max(1, w - 1);
+      const ny = j / Math.max(1, h - 1);
+      let v = 0.5;
+      v += 0.26 * Math.sin(TAU * (nx * 2.6 + ny * 2.05 + rand() * 0.75));
+      v += 0.22 * Math.sin(TAU * (nx * 5.4 - ny * 3.35 + rand() * 0.35));
+      v += 0.15 * Math.sin(TAU * (nx * 10.8 + ny * 8.9));
+      v += (rand() - 0.5) * 0.11;
+      baseQuality[j * w + i] = clamp(v, 0.11, 1);
+    }
+  }
+  return { w, h, baseQuality, depletion };
+};
+
+/** Deterministic RNG fork so resize can rebuild fields without advancing the sim stream. */
+const forkResizeRand = (world: World): (() => number) => {
+  let s =
+    (world.rngState ^ (world.bounds.width * 73856093) ^ (world.bounds.height * 19349663)) >>> 0;
+  return () => {
+    s = (1664525 * s + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+};
+
 const createMouseState = (bounds: Bounds): MouseState => {
   return {
     inside: false,
@@ -117,6 +149,7 @@ const makeDuck = (
   familyId: string | null,
   mamaId: string | null,
 ): Duck => {
+  const spawnAngle = rand() * TAU;
   return {
     id,
     label,
@@ -130,8 +163,9 @@ const makeDuck = (
       x: randomRange(rand, -12, 12),
       y: randomRange(rand, -12, 12),
     },
-    facing: rand() * TAU,
-    heading: rand() * TAU,
+    facing: spawnAngle,
+    heading: spawnAngle,
+    renderFacing: spawnAngle,
     animation: "walk",
     mode: "normal",
     colorSeed: rand(),
@@ -279,6 +313,7 @@ export const createWorld = (bounds: Bounds): World => {
     rngState: seed >>> 0,
     recentGrazeCrumbs: [],
     visitField: createVisitField(),
+    forageField: createForageField(rand),
   };
 };
 
@@ -311,5 +346,6 @@ export const resizeWorld = (world: World, bounds: Bounds) => {
     y: crumb.y * scaleY,
   }));
   world.visitField = createVisitField();
+  world.forageField = createForageField(forkResizeRand(world));
   world.bounds = bounds;
 };

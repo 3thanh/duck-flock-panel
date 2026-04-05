@@ -91,6 +91,8 @@ export type Duck = {
   velocity: Vec2;
   facing: number;
   heading: number;
+  /** Draw-only heading; eases sprite rotation toward physics `facing`. */
+  renderFacing: number;
   animation: AnimationState;
   mode: BehaviorMode;
   colorSeed: number;
@@ -140,6 +142,17 @@ export type VisitField = {
   cells: Float32Array;
 };
 
+/**
+ * Per-cell forage model: intrinsic quality (fixed) × recoverable depletion (eaten down, grows back).
+ * Ducks optimize selfishly on this field — they do not model competitors.
+ */
+export type ForageField = {
+  w: number;
+  h: number;
+  baseQuality: Float32Array;
+  depletion: Float32Array;
+};
+
 export type World = {
   bounds: Bounds;
   ducks: Duck[];
@@ -149,4 +162,5 @@ export type World = {
   rngState: number;
   recentGrazeCrumbs: GrazeCrumb[];
   visitField: VisitField;
+  forageField: ForageField;
 };

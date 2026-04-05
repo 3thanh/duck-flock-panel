@@ -84,6 +84,28 @@ export type GlobalKnobs = {
   flockNoveltyFlipRelative: number;
   /** Multiplies centroid pull when far from flock (competes with novelty when close). */
   flockReturnBoost: number;
+  /** How fast forage depletion recovers per second (exponential toward empty depletion). */
+  forageDepletionRecoverPerSecond: number;
+  /** Depletion splat rate while slow-grazing (higher = spots “tire” faster). */
+  forageDepletionSplatGrazing: number;
+  /** Depletion splat rate while fully paused (still foraging in place). */
+  forageDepletionSplatPaused: number;
+  /** Effective yield = baseQuality × (1 - this × depletion). */
+  forageDepletionYieldMul: number;
+  /** Cell radius when comparing local patch to regional best (for graze commit threshold). */
+  forageLocalCompareRadiusCells: number;
+  /** Min multiplier on graze attempt rate when local yield is poor vs neighborhood peak. */
+  grazeCommitMinMul: number;
+  /** Max multiplier when duck is already on a top local patch. */
+  grazeCommitMaxMul: number;
+  /** Shapes grazeCommit from (eff/localPeak)^power — higher = stricter bar to settle. */
+  grazeCommitCurvePower: number;
+  /** Steering up the effective-forage gradient while grazing. */
+  forageAscentWeightGrazing: number;
+  /** Weaker ascent while roaming (bias toward rich patches before committing). */
+  forageAscentWeightRoaming: number;
+  /** Novelty steering scale while grazing (forage gradient is primary). */
+  noveltyWhileGrazingScale: number;
 };
 
 export const ROLE_KNOBS: RoleKnobs = {
@@ -233,6 +255,17 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   flockNoveltyFlipMin: 128,
   flockNoveltyFlipRelative: 0.3,
   flockReturnBoost: 0.68,
+  forageDepletionRecoverPerSecond: 0.34,
+  forageDepletionSplatGrazing: 2.85,
+  forageDepletionSplatPaused: 1.55,
+  forageDepletionYieldMul: 0.9,
+  forageLocalCompareRadiusCells: 4,
+  grazeCommitMinMul: 0.1,
+  grazeCommitMaxMul: 1.02,
+  grazeCommitCurvePower: 1.55,
+  forageAscentWeightGrazing: 0.58,
+  forageAscentWeightRoaming: 0.2,
+  noveltyWhileGrazingScale: 0.36,
 };
 
 export const ROLE_WEIGHT: Record<DuckRole, number> = {
