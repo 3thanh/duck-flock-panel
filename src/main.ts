@@ -2,8 +2,16 @@ import "./style.css";
 
 import { attachMouse } from "./input/mouse";
 import { drawDuck } from "./render/chosenDuck";
+import { drawSwirl } from "./render/swirlVisual";
 import { STEP_DT_MAX_SECONDS, STEP_DT_MIN_SECONDS, stepWorld } from "./sim/step";
 import { createWorld, resizeWorld } from "./sim/world";
+
+const readSwirlFromUrl = () => {
+  const p = new URLSearchParams(window.location.search);
+  return p.has("swirl") || p.get("visual") === "swirl";
+};
+
+let useSwirlVisual = readSwirlFromUrl();
 
 const app = document.querySelector<HTMLDivElement>("#app");
 const canvasHost = document.querySelector<HTMLDivElement>("[data-canvas-host]");
@@ -14,8 +22,11 @@ if (!app || !canvasHost) {
 
 const canvas = document.createElement("canvas");
 canvas.setAttribute("role", "img");
-canvas.setAttribute("aria-label", "Animated duck flock");
+const setAriaVisual = () => {
+  canvas.setAttribute("aria-label", useSwirlVisual ? "Gentle swirl flock" : "Animated duck flock");
+};
 canvasHost.append(canvas);
+setAriaVisual();
 
 const onPointerDown = () => {
   canvas.classList.add("is-dragging");
@@ -28,6 +39,21 @@ canvas.addEventListener("pointerdown", onPointerDown);
 document.addEventListener("pointerup", onPointerUp, true);
 document.addEventListener("pointercancel", onPointerUp, true);
 window.addEventListener("blur", onPointerUp);
+
+const onKeyVisualToggle = (event: KeyboardEvent) => {
+  if (event.key !== "v" && event.key !== "V") {
+    return;
+  }
+  const t = event.target;
+  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) {
+    return;
+  }
+  event.preventDefault();
+  useSwirlVisual = !useSwirlVisual;
+  setAriaVisual();
+};
+
+window.addEventListener("keydown", onKeyVisualToggle);
 
 const context = canvas.getContext("2d");
 if (!context) {
@@ -69,9 +95,15 @@ const drawBackground = () => {
   const { width, height } = world.bounds;
   context.clearRect(0, 0, width, height);
   const g = context.createLinearGradient(0, 0, width, height);
-  g.addColorStop(0, "rgb(32 29 27)");
-  g.addColorStop(0.55, "rgb(26 24 22)");
-  g.addColorStop(1, "rgb(22 20 18)");
+  if (useSwirlVisual) {
+    g.addColorStop(0, "rgb(28 24 30)");
+    g.addColorStop(0.5, "rgb(22 20 26)");
+    g.addColorStop(1, "rgb(18 16 22)");
+  } else {
+    g.addColorStop(0, "rgb(32 29 27)");
+    g.addColorStop(0.55, "rgb(26 24 22)");
+    g.addColorStop(1, "rgb(22 20 18)");
+  }
   context.fillStyle = g;
   context.fillRect(0, 0, width, height);
 };
@@ -80,8 +112,9 @@ const render = () => {
   drawBackground();
 
   const ordered = [...world.ducks].sort((left, right) => left.position.y - right.position.y);
+  const drawEntity = useSwirlVisual ? drawSwirl : drawDuck;
   ordered.forEach((duck) => {
-    drawDuck(context, duck);
+    drawEntity(context, duck);
   });
 };
 
@@ -119,6 +152,7 @@ window.addEventListener("beforeunload", () => {
   document.removeEventListener("pointerup", onPointerUp, true);
   document.removeEventListener("pointercancel", onPointerUp, true);
   window.removeEventListener("blur", onPointerUp);
+  window.removeEventListener("keydown", onKeyVisualToggle);
   canvas.removeEventListener("pointerdown", onPointerDown);
   detachMouse();
 });

@@ -90,7 +90,7 @@ function rubberFillColor(ix: number, iy: number): string {
   return ditherPick(ix, iy, Y2, Y3);
 }
 
-function resolveAngle(duck: Duck): number {
+export function resolveAngle(duck: Duck): number {
   if (Number.isFinite(duck.facing)) {
     return duck.facing;
   }
@@ -103,7 +103,7 @@ function resolveAngle(duck: Duck): number {
 }
 
 /** Locomotion phase from sim-integrated stride + slow breath — no world-XY popping. */
-function derivePhaseRad(duck: Duck): number {
+export function derivePhaseRad(duck: Duck): number {
   const breathSlow = duck.animation === "graze" ? 0.52 : 0.88;
   const breathAmp = duck.animation === "graze" ? 0.38 : 0.62;
   const breath = Math.sin(duck.idleBreathPhase * breathSlow) * breathAmp;
