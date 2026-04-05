@@ -7,7 +7,8 @@ export const LEG_SHOE_SCALE = 1.52 * 1.1;
  * Shoe-only vertical scale (< 1 shortens the sprite on Y). Leg drawing stays uniform
  * `LEG_SHOE_SCALE`; no sole-to-ground alignment — pivot remains the hip.
  */
-export const SHOE_VERTICAL_SCALE = 0.88;
+/** <1 squashes shoe height; tune with sprite edits for an L-shaped profile. */
+export const SHOE_VERTICAL_SCALE = 0.76;
 
 export type ShoeKind =
   | "timberland"
@@ -80,7 +81,7 @@ const TBB = {
 
 type TimberlandPal = typeof TB;
 
-/** High-detail side profile: padded collar, eyestay, tree stamp, cream stack sole. */
+/** Side profile: vertical shaft at heel, long horizontal sole toward toe (inverted-L read). */
 function timberlandCells(z: TimberlandPal): Cell[] {
   return [
     [-4, 3, z.O],
@@ -88,16 +89,14 @@ function timberlandCells(z: TimberlandPal): Cell[] {
     [-2, 3, z.B],
     [-1, 3, z.B],
     [0, 3, z.B],
-    [1, 3, z.B],
-    [2, 3, z.O],
+    [1, 3, z.O],
     [-4, 4, z.O],
     [-3, 4, z.Td],
     [-2, 4, z.T],
     [-1, 4, z.T],
     [0, 4, z.T],
-    [1, 4, z.T],
-    [2, 4, z.Td],
-    [3, 4, z.O],
+    [1, 4, z.Td],
+    [2, 4, z.O],
     [-4, 5, z.O],
     [-3, 5, z.Td],
     [-2, 5, z.T],
@@ -134,25 +133,36 @@ function timberlandCells(z: TimberlandPal): Cell[] {
     [0, 8, z.S],
     [1, 8, z.S],
     [2, 8, z.S],
-    [3, 8, z.O],
+    [3, 8, z.S],
+    [4, 8, z.S],
+    [5, 8, z.O],
     [-4, 9, z.O],
     [-3, 9, z.S],
     [-2, 9, z.S],
     [-1, 9, z.S],
     [0, 9, z.S],
     [1, 9, z.S],
-    [2, 9, z.O],
-    [-3, 10, z.O],
+    [2, 9, z.S],
+    [3, 9, z.S],
+    [4, 9, z.O],
+    [-4, 10, z.O],
+    [-3, 10, z.Sl],
     [-2, 10, z.Sl],
     [-1, 10, z.S],
     [0, 10, z.S],
-    [1, 10, z.O],
+    [1, 10, z.S],
+    [2, 10, z.S],
+    [3, 10, z.O],
+    [-3, 11, z.Sl],
     [-2, 11, z.Sl],
     [-1, 11, z.O],
     [0, 11, z.Sl],
-    [1, 11, z.O],
+    [1, 11, z.Sl],
+    [2, 11, z.O],
+    [-2, 12, z.Sl],
     [-1, 12, z.Sl],
     [0, 12, z.Sl],
+    [1, 12, z.Sl],
     [-4, 6, z.L],
     [-3, 6, z.L],
     [-2, 6, z.L],
@@ -251,6 +261,7 @@ function drawTimberlandBlack(ctx: CanvasRenderingContext2D, hx: number, hy: numb
   paintCells(ctx, hx, hy, timberlandCells(TBB));
 }
 
+/** Chicago J1: heel/ankle stack (−x), long horizontal sole toward toe (+x). */
 function drawJordan1(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
   const z = J1;
   paintCells(ctx, hx, hy, [
@@ -318,26 +329,35 @@ function drawJordan1(ctx: CanvasRenderingContext2D, hx: number, hy: number): voi
     [1, 9, z.W],
     [2, 9, z.W],
     [3, 9, z.W],
-    [4, 9, z.O],
-    [-3, 10, z.O],
+    [4, 9, z.W],
+    [5, 9, z.O],
+    [-4, 10, z.O],
+    [-3, 10, z.Gm],
     [-2, 10, z.Gm],
     [-1, 10, z.Gm],
     [0, 10, z.Gm],
     [1, 10, z.Gm],
     [2, 10, z.Gm],
-    [3, 10, z.O],
-    [-3, 11, z.O],
+    [3, 10, z.Gm],
+    [4, 10, z.O],
+    [-4, 11, z.O],
+    [-3, 11, z.R],
     [-2, 11, z.R],
     [-1, 11, z.R],
     [0, 11, z.R],
     [1, 11, z.R],
     [2, 11, z.R],
-    [3, 11, z.O],
+    [3, 11, z.R],
+    [4, 11, z.R],
+    [5, 11, z.O],
+    [-3, 12, z.R],
     [-2, 12, z.R],
     [-1, 12, z.R],
     [0, 12, z.R],
     [1, 12, z.R],
     [2, 12, z.R],
+    [3, 12, z.R],
+    [4, 12, z.R],
   ]);
 }
 
@@ -595,6 +615,7 @@ function drawHoka(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
   ]);
 }
 
+/** Grey mesh + N: narrow heel shaft, long cream sole bar toward toe. */
 function drawNewBalance(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
   const z = NB;
   paintCells(ctx, hx, hy, [
@@ -603,16 +624,14 @@ function drawNewBalance(ctx: CanvasRenderingContext2D, hx: number, hy: number): 
     [-2, 3, z.Md],
     [-1, 3, z.M],
     [0, 3, z.M],
-    [1, 3, z.M],
-    [2, 3, z.O],
+    [1, 3, z.O],
     [-4, 4, z.O],
     [-3, 4, z.Md],
     [-2, 4, z.N],
     [-1, 4, z.M],
     [0, 4, z.W],
     [1, 4, z.M],
-    [2, 4, z.N],
-    [3, 4, z.O],
+    [2, 4, z.O],
     [-4, 5, z.O],
     [-3, 5, z.M],
     [-2, 5, z.N],
@@ -625,28 +644,47 @@ function drawNewBalance(ctx: CanvasRenderingContext2D, hx: number, hy: number): 
     [-3, 6, z.Ms],
     [-2, 6, z.M],
     [-1, 6, z.M],
-    [0, 6, z.M],
-    [1, 6, z.M],
-    [2, 6, z.O],
+    [0, 6, z.W],
+    [1, 6, z.W],
+    [2, 6, z.M],
+    [3, 6, z.O],
     [-4, 7, z.O],
     [-3, 7, z.S],
     [-2, 7, z.W],
     [-1, 7, z.W],
     [0, 7, z.W],
     [1, 7, z.W],
-    [2, 7, z.O],
-    [-3, 8, z.O],
-    [-2, 8, z.S],
-    [-1, 8, z.S],
-    [0, 8, z.S],
-    [1, 8, z.O],
+    [2, 7, z.W],
+    [3, 7, z.O],
+    [-4, 8, z.O],
+    [-3, 8, z.S],
+    [-2, 8, z.W],
+    [-1, 8, z.W],
+    [0, 8, z.W],
+    [1, 8, z.S],
+    [2, 8, z.S],
+    [3, 8, z.S],
+    [4, 8, z.O],
+    [-3, 9, z.O],
     [-2, 9, z.S],
     [-1, 9, z.S],
     [0, 9, z.S],
+    [1, 9, z.S],
+    [2, 9, z.S],
+    [3, 9, z.S],
+    [4, 9, z.O],
+    [-3, 10, z.O],
     [-2, 10, z.B],
     [-1, 10, z.B],
     [0, 10, z.B],
+    [1, 10, z.B],
+    [2, 10, z.B],
+    [3, 10, z.O],
+    [-2, 11, z.B],
     [-1, 11, z.B],
+    [0, 11, z.B],
+    [1, 11, z.B],
+    [2, 11, z.B],
   ]);
 }
 
