@@ -75,34 +75,9 @@ const updateReadout = () => {
 
 const drawBackground = () => {
   const { width, height } = world.bounds;
-  const gradient = context.createLinearGradient(0, 0, width, height);
-  gradient.addColorStop(0, "rgb(24 29 34)");
-  gradient.addColorStop(0.45, "rgb(42 60 52)");
-  gradient.addColorStop(1, "rgb(11 15 18)");
-
   context.clearRect(0, 0, width, height);
-  context.fillStyle = gradient;
+  context.fillStyle = "rgb(10 11 13)";
   context.fillRect(0, 0, width, height);
-
-  const glow = context.createRadialGradient(width * 0.52, height * 0.42, 0, width * 0.52, height * 0.42, width * 0.42);
-  glow.addColorStop(0, "rgba(255, 242, 224, 0.06)");
-  glow.addColorStop(1, "rgba(255, 242, 224, 0)");
-  context.fillStyle = glow;
-  context.fillRect(0, 0, width, height);
-
-  context.fillStyle = "rgba(255, 255, 255, 0.045)";
-  for (let index = 0; index < 6; index += 1) {
-    const y = 48 + index * ((height - 96) / 5);
-    context.fillRect(24, y, width - 48, 1);
-  }
-
-  context.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  context.lineWidth = 8;
-  context.strokeRect(18, 18, width - 36, height - 36);
-
-  context.strokeStyle = "rgba(226, 142, 104, 0.18)";
-  context.lineWidth = 2;
-  context.strokeRect(26, 26, width - 52, height - 52);
 };
 
 const drawMouseInfluence = () => {
