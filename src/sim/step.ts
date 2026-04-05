@@ -340,11 +340,20 @@ export const stepWorld = (world: World, dt: number) => {
 
     const cohesionToCentroid = normalize(sub(centroid, duck.position));
     const preferredLeader = pickLeader(leaders, duck.leaderPreference);
-    const leaderDrift =
-      duck.role === "leader" ? zero() : normalize(sub(preferredLeader.position, duck.position));
+    let leaderDrift = zero();
+    let leaderDriftScale = GLOBAL_KNOBS.leaderSplitWeight;
+    if (duck.role !== "leader" && preferredLeader) {
+      leaderDrift = normalize(sub(preferredLeader.position, duck.position));
+      const leaderSpeed = length(preferredLeader.velocity);
+      if (preferredLeader.mode === "paused") {
+        leaderDriftScale *= 0.22;
+      } else if (leaderSpeed < preferredLeader.knobs.maxSpeed * 0.2) {
+        leaderDriftScale *= 0.48;
+      }
+    }
 
     const wall = wallForce(world.bounds, duck.position);
-    duck.wanderAngle += randomWorldRange(world, -1.4, 1.4) * duck.knobs.sidewaysNoise * stepDt;
+    duck.wanderAngle += randomWorldRange(world, -2.25, 2.25) * duck.knobs.sidewaysNoise * stepDt;
     const wander = scale(angleToVector(duck.wanderAngle + Math.PI * 0.5), duck.knobs.sidewaysNoise);
 
     let familyForce = zero();
@@ -462,7 +471,7 @@ export const stepWorld = (world: World, dt: number) => {
     force = add(force, scale(cohesion, duck.knobs.cohesionWeight * 0.55));
     force = add(force, scale(alignment, duck.knobs.alignmentWeight));
     force = add(force, scale(normalizedFlockVelocity, 0.4));
-    force = add(force, scale(leaderDrift, GLOBAL_KNOBS.leaderSplitWeight));
+    force = add(force, scale(leaderDrift, leaderDriftScale));
     force = add(force, familyForce);
     force = add(force, wall);
     force = add(force, wander);
@@ -520,37 +529,57 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     const newSpeed = length(duck.velocity);
-    const speedTau = 0.09;
-    const speedBlend = 1 - Math.exp(-stepDt / speedTau);
-    duck.displaySpeed += (newSpeed - duck.displaySpeed) * speedBlend;
-    const visualSpeed = duck.displaySpeed;
+
+    const displayBlend = 1 - Math.exp(-stepDt * 6.8);
+    duck.displaySpeed += (newSpeed - duck.displaySpeed) * displayBlend;
+
+    const forwardSpeed = Math.abs(
+      duck.velocity.x * Math.cos(duck.facing) + duck.velocity.y * Math.sin(duck.facing),
+    );
+    duck.stridePhase +=
+      Math.max(0, forwardSpeed) * stepDt * 0.112 +
+      (newSpeed < 9 ? stepDt * 0.42 : newSpeed < 22 ? stepDt * 0.12 : 0);
+    duck.idleBreathPhase += stepDt * (newSpeed < 12 ? 1.85 : 0.62);
 
     if (newSpeed > 1) {
       const targetFacing = Math.atan2(duck.velocity.y, duck.velocity.x);
       const deltaFacing = angleDelta(duck.facing, targetFacing);
-      duck.facing += deltaFacing * Math.min(1, stepDt * 9);
+      const absDelta = Math.abs(deltaFacing);
+      let turnRate = 5.2 + Math.min(8.5, newSpeed * 0.11);
+      if (newSpeed < GLOBAL_KNOBS.turnSpeedThreshold && absDelta > 0.4) {
+        turnRate *= 0.62;
+      }
+      if (duck.mode === "panic") {
+        turnRate *= 1.35;
+      }
+      duck.facing += deltaFacing * Math.min(1, stepDt * turnRate);
       duck.heading = targetFacing;
-      if (Math.abs(deltaFacing) > 0.5 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
-        duck.turnTimer = 0.18;
+      if (absDelta > 0.48 && newSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
+        duck.turnTimer = Math.max(duck.turnTimer, 0.22);
       }
     }
 
     duck.turnTimer = Math.max(0, duck.turnTimer - stepDt);
 
-    if (duck.turnTimer > 0 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
-      duck.animation = "turn";
-    } else if (duck.mode === "panic" || alertness > 0.85) {
+    if (duck.mode === "panic" || alertness > 0.85) {
       duck.animation = "alert";
-    } else if (visualSpeed < 10) {
+    } else if (duck.turnTimer > 0 && newSpeed < GLOBAL_KNOBS.turnSpeedThreshold * 1.15) {
+      duck.animation = "turn";
+    } else if (duck.displaySpeed < 11.2) {
       duck.animation = "idle";
-    } else if (visualSpeed > duck.knobs.maxSpeed * 0.92) {
+    } else if (duck.displaySpeed > duck.knobs.maxSpeed * 0.86) {
       duck.animation = "run";
     } else {
       duck.animation = "walk";
     }
 
     const forward = angleToVector(duck.facing);
-    if (dot(forward, normalize(force)) < -0.2 && visualSpeed < GLOBAL_KNOBS.turnSpeedThreshold) {
+    const forceDir = normalize(force);
+    if (
+      length(force) > 0.08 &&
+      dot(forward, forceDir) < -0.18 &&
+      newSpeed < GLOBAL_KNOBS.turnSpeedThreshold * 1.1
+    ) {
       duck.animation = "turn";
     }
   });
