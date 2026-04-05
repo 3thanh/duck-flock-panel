@@ -1,4 +1,4 @@
-import type { Duck } from "../../../src/sim/types";
+import type { Bounds, Duck } from "../../../src/sim/types";
 
 const TAU = Math.PI * 2;
 
@@ -7,68 +7,87 @@ const hash01 = (seed: number) => {
   return x - Math.floor(x);
 };
 
-/** Visual scale: orbs read smaller than collision radius for a softer cloud. */
-const VISUAL_RADIUS_MUL = 0.62;
+/**
+ * Orbs read much smaller than physics radius so the overlap reads as haze, not marbles.
+ */
+const VISUAL_RADIUS_MUL = 0.48;
 
-const roleHueOffset = (role: Duck["role"]): number => {
-  switch (role) {
+/** Keep all bodies in one narrow cool family (no rainbow confetti). */
+const hueFor = (duck: Duck): number => {
+  const t = hash01(duck.colorSeed);
+  let hue = 232 + t * 38;
+  switch (duck.role) {
     case "leader":
-      return 0.02;
+      hue += 5;
+      break;
     case "mama":
-      return 0.08;
+      hue += 2;
+      break;
     case "duckling":
-      return 0.14;
+      hue -= 4;
+      break;
     default:
-      return 0.22;
+      hue += t * 6 - 3;
   }
+  return ((hue % 360) + 360) % 360;
 };
 
-const modeAlpha = (duck: Duck): number => {
+const modeTone = (duck: Duck): { sat: number; light: number; alphaMul: number } => {
   switch (duck.mode) {
     case "paused":
-      return 0.38 + 0.12 * Math.sin(duck.idleBreathPhase * 2.1);
+      return { sat: 32, light: 48, alphaMul: 0.55 };
     case "grazing":
-      return 0.52 + 0.1 * Math.sin(duck.idleBreathPhase * 1.6);
+      return { sat: 36, light: 52, alphaMul: 0.62 };
     case "panic":
     case "catchup":
-      return 0.95;
+      return { sat: 44, light: 58, alphaMul: 0.78 };
     case "laggard":
-      return 0.62;
+      return { sat: 34, light: 50, alphaMul: 0.58 };
     default:
-      return 0.72 + 0.08 * Math.sin(duck.stridePhase * 0.9);
+      return { sat: 38, light: 54, alphaMul: 0.72 };
   }
 };
 
-export const drawOrbField = (ctx: CanvasRenderingContext2D, ducks: Duck[]) => {
+const depthFade = (duck: Duck, bounds: Bounds): number => {
+  const ny = bounds.height > 1 ? duck.position.y / bounds.height : 0.5;
+  return 0.58 + 0.42 * ny;
+};
+
+export const drawOrbField = (ctx: CanvasRenderingContext2D, ducks: Duck[], bounds: Bounds) => {
   const ordered = [...ducks].sort((a, b) => a.position.y - b.position.y);
+
+  const prevComposite = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
 
   for (const duck of ordered) {
     const { x, y } = duck.position;
     const baseR = duck.knobs.radius * VISUAL_RADIUS_MUL;
     const speed = duck.displaySpeed;
     const rush = duck.mode === "panic" || duck.mode === "catchup";
-    const r = baseR * (rush ? 1.12 + Math.min(0.22, speed * 0.002) : 1 + Math.min(0.08, speed * 0.001));
+    const r =
+      baseR *
+      (rush ? 1.06 + Math.min(0.12, speed * 0.0012) : 1 + Math.min(0.06, speed * 0.0008));
 
-    const h = (hash01(duck.colorSeed) * 0.42 + roleHueOffset(duck.role)) % 1;
-    const hue = Math.round(h * 360);
-    const sat = duck.role === "leader" ? 58 : 52;
-    const light = duck.role === "leader" ? 66 : 58;
-    const alpha = modeAlpha(duck);
+    const hue = hueFor(duck);
+    const tone = modeTone(duck);
+    const depth = depthFade(duck, bounds);
+    const breathe = 0.92 + 0.08 * Math.sin(duck.idleBreathPhase * 1.4 + duck.stridePhase * 0.35);
 
-    const haloR = r * (2.05 + hash01(duck.colorSeed + 2.2) * 0.35);
+    const peakA = 0.038 * tone.alphaMul * depth * breathe;
+    const midA = 0.022 * tone.alphaMul * depth * breathe;
+    const haloR = r * (3.8 + hash01(duck.colorSeed + 1.7) * 1.6);
+
     const g = ctx.createRadialGradient(x, y, 0, x, y, haloR);
-    g.addColorStop(0, `hsla(${hue}, ${sat}%, ${light + 6}%, ${alpha * 0.92})`);
-    g.addColorStop(0.45, `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.55})`);
-    g.addColorStop(1, `hsla(${hue}, ${sat}%, ${light - 8}%, 0)`);
+    g.addColorStop(0, `hsla(${hue}, ${tone.sat}%, ${tone.light + 4}%, ${peakA})`);
+    g.addColorStop(0.35, `hsla(${hue}, ${tone.sat - 4}%, ${tone.light}%, ${midA})`);
+    g.addColorStop(0.72, `hsla(${hue + 8}, ${tone.sat - 8}%, ${tone.light - 6}%, ${midA * 0.35})`);
+    g.addColorStop(1, `hsla(${hue}, ${tone.sat}%, ${tone.light}%, 0)`);
 
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, haloR, 0, TAU);
     ctx.fill();
-
-    ctx.fillStyle = `hsla(${hue}, ${sat + 6}%, ${light + 10}%, ${Math.min(1, alpha + 0.08)})`;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.55, 0, TAU);
-    ctx.fill();
   }
+
+  ctx.globalCompositeOperation = prevComposite;
 };

@@ -17,7 +17,7 @@ if (!app || !canvasHost) {
 
 const canvas = document.createElement("canvas");
 canvas.setAttribute("role", "img");
-canvas.setAttribute("aria-label", "Flowing orb herd");
+canvas.setAttribute("aria-label", "Ambient drifting light field");
 canvasHost.append(canvas);
 
 const onPointerDown = () => {
@@ -71,24 +71,46 @@ resizeCanvas();
 const drawBackground = () => {
   const { width, height } = world.bounds;
   context.clearRect(0, 0, width, height);
-  const g = context.createRadialGradient(
-    width * 0.5,
-    height * 0.35,
+  const g = context.createLinearGradient(0, 0, width * 0.85, height * 1.05);
+  g.addColorStop(0, "rgb(14 12 22)");
+  g.addColorStop(0.35, "rgb(18 14 28)");
+  g.addColorStop(0.62, "rgb(12 16 26)");
+  g.addColorStop(1, "rgb(8 10 16)");
+  context.fillStyle = g;
+  context.fillRect(0, 0, width, height);
+
+  const wash = context.createRadialGradient(
+    width * 0.42,
+    height * 0.28,
     0,
     width * 0.5,
-    height * 0.5,
-    Math.hypot(width, height) * 0.65,
+    height * 0.42,
+    Math.hypot(width, height) * 0.55,
   );
-  g.addColorStop(0, "rgb(26 22 38)");
-  g.addColorStop(0.45, "rgb(18 16 28)");
-  g.addColorStop(1, "rgb(12 10 18)");
-  context.fillStyle = g;
+  wash.addColorStop(0, "rgba(42 36 72 / 0.14)");
+  wash.addColorStop(0.55, "rgba(28 24 48 / 0.06)");
+  wash.addColorStop(1, "rgba(12 10 20 / 0)");
+  context.fillStyle = wash;
+  context.fillRect(0, 0, width, height);
+};
+
+const drawVignette = () => {
+  const { width, height } = world.bounds;
+  const cx = width * 0.5;
+  const cy = height * 0.48;
+  const r = Math.hypot(width, height) * 0.58;
+  const v = context.createRadialGradient(cx, cy, r * 0.25, cx, cy, r);
+  v.addColorStop(0, "rgba(0 0 0 / 0)");
+  v.addColorStop(0.55, "rgba(0 0 0 / 0.12)");
+  v.addColorStop(1, "rgba(0 0 0 / 0.42)");
+  context.fillStyle = v;
   context.fillRect(0, 0, width, height);
 };
 
 const render = () => {
   drawBackground();
-  drawOrbField(context, world.ducks);
+  drawOrbField(context, world.ducks, world.bounds);
+  drawVignette();
 };
 
 let previousTime = performance.now();
