@@ -40,33 +40,12 @@ document.addEventListener("pointerup", onPointerUp, true);
 document.addEventListener("pointercancel", onPointerUp, true);
 window.addEventListener("blur", onPointerUp);
 
-const UMBRELLA_CURSOR_IDLE_MS = 3000;
-let umbrellaCursorIdleTimer: ReturnType<typeof setTimeout> | null = null;
-
-const nudgeUmbrellaCursorActivity = () => {
-  canvas.classList.remove("cursor-umbrella-idle");
-  if (umbrellaCursorIdleTimer !== null) {
-    clearTimeout(umbrellaCursorIdleTimer);
-  }
-  umbrellaCursorIdleTimer = window.setTimeout(() => {
-    canvas.classList.add("cursor-umbrella-idle");
-    umbrellaCursorIdleTimer = null;
-  }, UMBRELLA_CURSOR_IDLE_MS);
-};
-
-const resetUmbrellaCursorIdle = () => {
-  if (umbrellaCursorIdleTimer !== null) {
-    clearTimeout(umbrellaCursorIdleTimer);
-    umbrellaCursorIdleTimer = null;
-  }
-  canvas.classList.remove("cursor-umbrella-idle");
-};
-
-canvas.addEventListener("pointerenter", nudgeUmbrellaCursorActivity);
-canvas.addEventListener("pointermove", nudgeUmbrellaCursorActivity);
-canvas.addEventListener("pointerdown", nudgeUmbrellaCursorActivity);
-canvas.addEventListener("pointerup", nudgeUmbrellaCursorActivity);
-canvas.addEventListener("pointerleave", resetUmbrellaCursorIdle);
+/** Ring cursor only for the first 3s after load (wall clock), not tied to movement or idle. */
+const RING_CURSOR_TOTAL_MS = 3000;
+canvas.classList.add("cursor-ring-promo");
+const ringCursorEndTimer = window.setTimeout(() => {
+  canvas.classList.remove("cursor-ring-promo");
+}, RING_CURSOR_TOTAL_MS);
 
 const onKeyVisualToggle = (event: KeyboardEvent) => {
   if (event.key !== "v" && event.key !== "V") {
@@ -174,12 +153,7 @@ const tick = (time: number) => {
 rafId = window.requestAnimationFrame(tick);
 
 window.addEventListener("beforeunload", () => {
-  resetUmbrellaCursorIdle();
-  canvas.removeEventListener("pointerenter", nudgeUmbrellaCursorActivity);
-  canvas.removeEventListener("pointermove", nudgeUmbrellaCursorActivity);
-  canvas.removeEventListener("pointerdown", nudgeUmbrellaCursorActivity);
-  canvas.removeEventListener("pointerup", nudgeUmbrellaCursorActivity);
-  canvas.removeEventListener("pointerleave", resetUmbrellaCursorIdle);
+  window.clearTimeout(ringCursorEndTimer);
   window.cancelAnimationFrame(rafId);
   resizeObserver.disconnect();
   window.removeEventListener("resize", resizeCanvas);

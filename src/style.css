@@ -3,10 +3,10 @@
   /* Warm pond-floor: very low contrast, duck yellows sit on this without harsh edges */
   --pond: #1e1c1a;
   --pond-deep: #1a1816;
-  /* Wide two-panel dome + rim arc + pleats — reads as open paper parasol, not a pin */
-  --cursor-cocktail-umbrella:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M1 19.5Q16 1 16 19.5Z' fill='%238ae6fa'/%3E%3Cpath d='M31 19.5Q16 1 16 19.5Z' fill='%2358b8d4'/%3E%3Cpath d='M1 19.5Q16 1 31 19.5Z' fill='none' stroke='%231e4a5c' stroke-width='0.85'/%3E%3Cpath d='M4.5 18.8Q16 8 27.5 18.8' fill='none' stroke='%231e4a5c' stroke-width='0.4' opacity='0.45'/%3E%3Cpath d='M16 5L7 18.5M16 5L11 11.5M16 5L21 11.5M16 5L25 18.5' fill='none' stroke='%232a6f82' stroke-width='0.5' stroke-linecap='round'/%3E%3Cline x1='16' y1='19.5' x2='16' y2='30' stroke='%23a67c4a' stroke-width='1.05' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='3.6' r='1.65' fill='%23e84868'/%3E%3C/svg%3E")
-      16 30;
+  /* Plain ring — shown on canvas only for first 3s after load (see main.ts) */
+  --cursor-ring-outline:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23d8d2c8' stroke-width='2.25'/%3E%3C/svg%3E")
+      16 16;
 }
 
 * {
@@ -47,19 +47,17 @@ body {
   vertical-align: top;
   background: transparent;
   touch-action: none;
-  /* Cocktail umbrella — hotspot at tip of stick (where it “sits” in the drink) */
-  cursor: var(--cursor-cocktail-umbrella), pointer;
+  cursor: default;
+}
+
+.duck-shell canvas.cursor-ring-promo {
+  cursor: var(--cursor-ring-outline), crosshair;
 }
 
 .duck-shell canvas.is-dragging {
-  cursor: var(--cursor-cocktail-umbrella), grabbing;
+  cursor: grabbing;
 }
 
-/* After 3s pointer idle on canvas, hide custom cursor (see main.ts) */
-.duck-shell canvas.cursor-umbrella-idle:not(.is-dragging) {
-  cursor: none;
-}
-
-.duck-shell canvas.cursor-umbrella-idle.is-dragging {
-  cursor: var(--cursor-cocktail-umbrella), grabbing;
+.duck-shell canvas.cursor-ring-promo.is-dragging {
+  cursor: var(--cursor-ring-outline), grabbing;
 }
