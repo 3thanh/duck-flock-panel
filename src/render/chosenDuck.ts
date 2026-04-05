@@ -1,4 +1,5 @@
 import type { Duck } from "../sim/types";
+import { drawShoeOnLeg, shoeForDuck, LEG_SHOE_SCALE, type ShoeKind } from "./duckShoes";
 
 type VisualState = Duck["animation"];
 
@@ -17,13 +18,14 @@ type DrawDuckParams = {
   /** Per-duck seed for sunglasses / micro-variation */
   styleSeed: number;
   mode: Duck["mode"];
+  shoeKind: ShoeKind;
 };
 
 /** Logical pixel height of sprite (feet to top of head); scales with `scale`. */
 const LOGICAL_HEIGHT = 38;
 
-/** Leg sprite scale vs body (visual only; sim collision unchanged). */
-const LEG_GRAPHIC_SCALE = 1.52;
+/** Leg / shoe sprite scale vs body (visual only; sim collision unchanged). */
+const LEG_GRAPHIC_SCALE = LEG_SHOE_SCALE;
 
 const OUT = "#141210";
 const Y1 = "#fff6a8";
@@ -216,6 +218,7 @@ function drawLeg(
   hipY: number,
   ox: number,
   oy: number,
+  omitFootForShoe: boolean,
 ): void {
   ctx.save();
   ctx.translate(hipX + ox, hipY + oy);
@@ -238,17 +241,19 @@ function drawLeg(
   fillCell(ctx, hx + 1, hy + 3, 1, 1, OR2);
   fillCell(ctx, hx + 2, hy + 3, 1, 1, OUT);
 
-  const footY = hy + 4;
-  const toe = [OR3, OR2, OR1, OR1, OR1, OR2, OR3] as const;
-  for (let i = 0; i < toe.length; i += 1) {
-    fillCell(ctx, hx - 3 + i, footY, 1, 1, toe[i]);
-  }
+  if (!omitFootForShoe) {
+    const footY = hy + 4;
+    const toe = [OR3, OR2, OR1, OR1, OR1, OR2, OR3] as const;
+    for (let i = 0; i < toe.length; i += 1) {
+      fillCell(ctx, hx - 3 + i, footY, 1, 1, toe[i]);
+    }
 
-  fillCell(ctx, hx - 2, footY + 1, 1, 1, OR3);
-  fillCell(ctx, hx - 1, footY + 1, 1, 1, OR1);
-  fillCell(ctx, hx, footY + 1, 1, 1, OR1);
-  fillCell(ctx, hx + 1, footY + 1, 1, 1, OR1);
-  fillCell(ctx, hx + 2, footY + 1, 1, 1, OR3);
+    fillCell(ctx, hx - 2, footY + 1, 1, 1, OR3);
+    fillCell(ctx, hx - 1, footY + 1, 1, 1, OR1);
+    fillCell(ctx, hx, footY + 1, 1, 1, OR1);
+    fillCell(ctx, hx + 1, footY + 1, 1, 1, OR1);
+    fillCell(ctx, hx + 2, footY + 1, 1, 1, OR3);
+  }
 
   ctx.restore();
 }
@@ -337,7 +342,7 @@ function drawRubberBody(
 }
 
 function drawVariantDuck(p: DrawDuckParams): void {
-  const { ctx, x, y, angle, scale, state, phaseRad, speed, maxSpeed, styleSeed, mode } = p;
+  const { ctx, x, y, angle, scale, state, phaseRad, speed, maxSpeed, styleSeed, mode, shoeKind } = p;
   const unit = scale / LOGICAL_HEIGHT;
   const tau = phaseRad;
   const speedNorm = Math.min(1, speed / Math.max(1, maxSpeed));
@@ -396,8 +401,11 @@ function drawVariantDuck(p: DrawDuckParams): void {
 
   drawGroundShadow(ctx, 17, 33.5, speedNorm, tau, mode, state);
 
-  drawLeg(ctx, 11, 27, lx, ly);
-  drawLeg(ctx, 19, 27, rx, ry);
+  const shoeOn = true;
+  drawLeg(ctx, 11, 27, lx, ly, shoeOn);
+  drawLeg(ctx, 19, 27, rx, ry, shoeOn);
+  drawShoeOnLeg(ctx, shoeKind, 11, 27, lx, ly, true);
+  drawShoeOnLeg(ctx, shoeKind, 19, 27, rx, ry, false);
 
   drawRubberBody(ctx, styleSeed, state, tau, speedNorm, mode);
 
@@ -421,5 +429,6 @@ export function drawDuck(ctx: CanvasRenderingContext2D, duck: Duck): void {
     maxSpeed: duck.knobs.maxSpeed,
     styleSeed: duck.colorSeed,
     mode: duck.mode,
+    shoeKind: shoeForDuck(duck),
   });
 }
