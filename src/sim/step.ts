@@ -341,15 +341,30 @@ export const stepWorld = (world: World, dt: number) => {
       const gap = length(offset);
 
       const radiiSum = duck.knobs.radius + neighbor.knobs.radius;
+      const familyPair = isMamaChildPair(duck, neighbor);
+
       if (gap < radiiSum && gap > 0.001) {
         const penetration = 1 - gap / radiiSum;
-        const familyScale = isMamaChildPair(duck, neighbor)
-          ? GLOBAL_KNOBS.mamaChildOverlapSeparationScale
-          : 1;
+        const familyScale = familyPair ? GLOBAL_KNOBS.mamaChildOverlapSeparationScale : 1;
         const mag =
           penetration * penetration * GLOBAL_KNOBS.overlapSeparationGain * familyScale;
         separation = add(separation, scale(normalize(offset), mag));
         closeNeighborCount += 1;
+      } else {
+        const outer =
+          radiiSum *
+          (familyPair
+            ? GLOBAL_KNOBS.mamaChildPersonalSpaceOuterMultiplier
+            : GLOBAL_KNOBS.personalSpaceOuterMultiplier);
+        if (gap < outer && gap >= radiiSum) {
+          const span = outer - radiiSum;
+          const inward = outer - gap;
+          const t = clamp(inward / span, 0, 1);
+          const familySoft = familyPair ? GLOBAL_KNOBS.mamaChildPersonalSeparationScale : 1;
+          const mag = t * t * GLOBAL_KNOBS.personalSeparationGain * familySoft;
+          separation = add(separation, scale(normalize(offset), mag));
+          closeNeighborCount += 1;
+        }
       }
 
       const alignR = GLOBAL_KNOBS.alignmentRadius * duck.agent.perceptionScale;

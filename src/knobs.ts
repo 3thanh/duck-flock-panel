@@ -42,6 +42,14 @@ export type GlobalKnobs = {
   overlapSeparationGain: number;
   /** Mama↔her duckling: scales overlap separation only (allows tighter clustering). */
   mamaChildOverlapSeparationScale: number;
+  /** Outer edge of soft personal shell as a multiple of combined radii (strangers). */
+  personalSpaceOuterMultiplier: number;
+  /** Gain for soft separation inside that shell (quadratic falloff from outer to touching). */
+  personalSeparationGain: number;
+  /** Narrower soft shell for mama↔her duckling so pairs may approach closer than strangers. */
+  mamaChildPersonalSpaceOuterMultiplier: number;
+  /** Scales soft personal separation for mama↔her duckling (weaker = more tolerance). */
+  mamaChildPersonalSeparationScale: number;
   alignmentRadius: number;
   cohesionRadius: number;
   mimicryRadius: number;
@@ -69,8 +77,8 @@ export const ROLE_KNOBS: RoleKnobs = {
     grazeSpeedScale: 0.36,
     grazeFullPauseChance: 0.48,
     sidewaysNoise: 0.34,
-    separationWeight: 1.72,
-    cohesionWeight: 0.55,
+    separationWeight: 1.92,
+    cohesionWeight: 0.5,
     alignmentWeight: 0.93,
     mouseResponse: 1,
     laggardResistance: 1,
@@ -90,8 +98,8 @@ export const ROLE_KNOBS: RoleKnobs = {
     grazeSpeedScale: 0.34,
     grazeFullPauseChance: 0.46,
     sidewaysNoise: 0.32,
-    separationWeight: 1.54,
-    cohesionWeight: 0.68,
+    separationWeight: 1.72,
+    cohesionWeight: 0.62,
     alignmentWeight: 0.82,
     mouseResponse: 0.72,
     laggardResistance: 0.9,
@@ -111,8 +119,8 @@ export const ROLE_KNOBS: RoleKnobs = {
     grazeSpeedScale: 0.4,
     grazeFullPauseChance: 0.42,
     sidewaysNoise: 0.58,
-    separationWeight: 1.36,
-    cohesionWeight: 0.92,
+    separationWeight: 1.52,
+    cohesionWeight: 0.84,
     alignmentWeight: 0.62,
     mouseResponse: 0.42,
     laggardResistance: 0.5,
@@ -132,8 +140,8 @@ export const ROLE_KNOBS: RoleKnobs = {
     grazeSpeedScale: 0.38,
     grazeFullPauseChance: 0.45,
     sidewaysNoise: 0.46,
-    separationWeight: 1.42,
-    cohesionWeight: 0.72,
+    separationWeight: 1.58,
+    cohesionWeight: 0.66,
     alignmentWeight: 0.74,
     mouseResponse: 0.56,
     laggardResistance: 0.38,
@@ -176,14 +184,18 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   catchupWaypointMin: 4,
   catchupWaypointMax: 7,
   catchupSpeedBoost: 1.14,
-  overlapSeparationGain: 4.2,
-  mamaChildOverlapSeparationScale: 0.26,
+  overlapSeparationGain: 5.65,
+  mamaChildOverlapSeparationScale: 0.44,
+  personalSpaceOuterMultiplier: 1.36,
+  personalSeparationGain: 1.75,
+  mamaChildPersonalSpaceOuterMultiplier: 1.14,
+  mamaChildPersonalSeparationScale: 0.4,
   alignmentRadius: 120,
   cohesionRadius: 170,
   mimicryRadius: 128,
   turnSpeedThreshold: 11,
   centroidPullMultiplier: 0.4,
-  localCohesionMultiplier: 1.05,
+  localCohesionMultiplier: 0.88,
   flockVelocityBlend: 0.58,
 };
 

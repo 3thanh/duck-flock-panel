@@ -22,6 +22,9 @@ type DrawDuckParams = {
 /** Logical pixel height of sprite (feet to top of head); scales with `scale`. */
 const LOGICAL_HEIGHT = 38;
 
+/** Leg sprite scale vs body (visual only; sim collision unchanged). */
+const LEG_GRAPHIC_SCALE = 1.6;
+
 const OUT = "#141210";
 const Y1 = "#fff6a8";
 const Y2 = "#ffe94a";
@@ -189,7 +192,9 @@ function drawLeg(
   oy: number,
 ): void {
   ctx.save();
-  ctx.translate(ox, oy);
+  ctx.translate(hipX + ox, hipY + oy);
+  ctx.scale(LEG_GRAPHIC_SCALE, LEG_GRAPHIC_SCALE);
+  ctx.translate(-hipX, -hipY);
   fillCell(ctx, hipX, hipY, 1, 1, OUT);
   fillCell(ctx, hipX, hipY + 1, 1, 2, OR2);
   fillCell(ctx, hipX - 1, hipY + 3, 1, 1, OUT);
