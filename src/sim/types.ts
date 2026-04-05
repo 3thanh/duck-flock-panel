@@ -10,7 +10,7 @@ export type Bounds = {
 
 export type DuckRole = "leader" | "mama" | "duckling" | "floater";
 
-export type AnimationState = "idle" | "walk" | "run" | "alert" | "turn";
+export type AnimationState = "idle" | "walk" | "run" | "alert" | "turn" | "graze";
 
 export type BehaviorMode = "normal" | "paused" | "grazing" | "laggard" | "catchup" | "panic";
 

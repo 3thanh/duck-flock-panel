@@ -542,8 +542,8 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     if (duck.mode === "grazing") {
-      desiredSpeed *= duck.knobs.grazeSpeedScale;
-      force = add(force, scale(normalize(force), 0.44));
+      desiredSpeed *= duck.knobs.grazeSpeedScale * 0.62;
+      force = add(force, scale(normalize(force), 0.12));
     }
 
     if (duck.role === "leader") {
@@ -557,7 +557,9 @@ export const stepWorld = (world: World, dt: number) => {
     const desiredVelocity = scale(normalize(force), desiredSpeed);
     const velocityDelta = sub(desiredVelocity, duck.velocity);
     const accelLimit =
-      duck.knobs.accel * stepDt * (duck.mode === "panic" ? 1.5 : duck.mode === "grazing" ? 0.72 : 1);
+      duck.knobs.accel *
+      stepDt *
+      (duck.mode === "panic" ? 1.5 : duck.mode === "grazing" ? 0.45 : 1);
     const deltaMagnitude = length(velocityDelta);
     const appliedDelta =
       deltaMagnitude > accelLimit && deltaMagnitude > 0
@@ -567,12 +569,17 @@ export const stepWorld = (world: World, dt: number) => {
     duck.velocity = add(duck.velocity, appliedDelta);
     const speed = length(duck.velocity);
     const speedLimit =
-      desiredSpeed * (duck.mode === "paused" ? 0.35 : duck.mode === "grazing" ? 0.8 : 1);
+      desiredSpeed * (duck.mode === "paused" ? 0.35 : duck.mode === "grazing" ? 0.32 : 1);
     if (speed > speedLimit && speed > 0) {
       duck.velocity = scale(duck.velocity, speedLimit / speed);
     }
 
     duck.position = add(duck.position, scale(duck.velocity, stepDt));
+
+    if (duck.mode === "grazing") {
+      const settle = Math.exp(-stepDt * 3.6);
+      duck.velocity = scale(duck.velocity, settle);
+    }
 
     const bounded = clampPoint(world.bounds, duck.position, duck.knobs.radius + 3);
     if (bounded.x !== duck.position.x) {
@@ -593,11 +600,16 @@ export const stepWorld = (world: World, dt: number) => {
       duck.velocity.x * Math.cos(duck.facing) + duck.velocity.y * Math.sin(duck.facing),
     );
     duck.stridePhase +=
-      Math.max(0, forwardSpeed) * stepDt * 0.112 +
-      (newSpeed < 9 ? stepDt * 0.42 : newSpeed < 22 ? stepDt * 0.12 : 0);
-    duck.idleBreathPhase += stepDt * (newSpeed < 12 ? 1.85 : 0.62);
+      duck.mode === "grazing"
+        ? stepDt * 0.06
+        : Math.max(0, forwardSpeed) * stepDt * 0.112 +
+          (newSpeed < 9 ? stepDt * 0.42 : newSpeed < 22 ? stepDt * 0.12 : 0);
+    duck.idleBreathPhase +=
+      stepDt *
+      (duck.mode === "grazing" ? 2.05 : newSpeed < 12 ? 1.85 : 0.62);
 
-    if (newSpeed > 1) {
+    const grazingSettled = duck.mode === "grazing" && newSpeed < 4.5;
+    if (newSpeed > 1 && !grazingSettled) {
       const targetFacing = Math.atan2(duck.velocity.y, duck.velocity.x);
       const deltaFacing = angleDelta(duck.facing, targetFacing);
       const absDelta = Math.abs(deltaFacing);
@@ -619,6 +631,10 @@ export const stepWorld = (world: World, dt: number) => {
 
     if (duck.mode === "panic" || alertness > 0.85) {
       duck.animation = "alert";
+    } else if (duck.mode === "paused") {
+      duck.animation = "idle";
+    } else if (duck.mode === "grazing") {
+      duck.animation = "graze";
     } else if (duck.turnTimer > 0 && newSpeed < GLOBAL_KNOBS.turnSpeedThreshold * 1.15) {
       duck.animation = "turn";
     } else if (duck.displaySpeed < 11.2) {
@@ -632,6 +648,8 @@ export const stepWorld = (world: World, dt: number) => {
     const forward = angleToVector(duck.facing);
     const forceDir = normalize(force);
     if (
+      duck.mode !== "grazing" &&
+      duck.mode !== "paused" &&
       length(force) > 0.08 &&
       dot(forward, forceDir) < -0.18 &&
       newSpeed < GLOBAL_KNOBS.turnSpeedThreshold * 1.1

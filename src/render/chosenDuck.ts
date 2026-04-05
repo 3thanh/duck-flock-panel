@@ -100,7 +100,9 @@ function resolveAngle(duck: Duck): number {
 
 /** Locomotion phase from sim-integrated stride + slow breath — no world-XY popping. */
 function derivePhaseRad(duck: Duck): number {
-  const breath = Math.sin(duck.idleBreathPhase * 0.88) * 0.62;
+  const breathSlow = duck.animation === "graze" ? 0.52 : 0.88;
+  const breathAmp = duck.animation === "graze" ? 0.38 : 0.62;
+  const breath = Math.sin(duck.idleBreathPhase * breathSlow) * breathAmp;
   const turnNudge = duck.animation === "turn" ? (0.22 - duck.turnTimer) * 4.2 : 0;
   return duck.stridePhase + breath + turnNudge + duck.colorSeed * 0.09;
 }
@@ -134,7 +136,16 @@ function legOffsets(
   state: VisualState,
   speedNorm: number,
 ): { lx: number; ly: number; rx: number; ry: number } {
-  const pace = state === "run" ? 2.35 : state === "walk" ? 1.92 : state === "alert" ? 1.05 : 0.72;
+  const pace =
+    state === "run"
+      ? 2.35
+      : state === "walk"
+        ? 1.92
+        : state === "alert"
+          ? 1.05
+          : state === "graze"
+            ? 0.42
+            : 0.72;
   const t = phaseRad * pace;
   const s = Math.sin(t);
   const c = Math.cos(t);
@@ -149,7 +160,9 @@ function legOffsets(
             ? 0.48
             : state === "turn"
               ? 0.55
-              : 0.4;
+              : state === "graze"
+                ? 0.14 + speedNorm * 0.06
+                : 0.4;
   const strideX = 2.15 * gate;
   const lift = 0.62 * gate;
   const lx = s * strideX;
@@ -223,7 +236,9 @@ function drawRubberBody(
       ? Math.sin(tau * (2.55 + speedNorm * 3.2)) * 0.9
       : state === "idle"
         ? Math.sin(tau * 1.05) * 0.35
-        : 0;
+        : state === "graze"
+          ? Math.sin(tau * 0.62) * 0.12
+          : 0;
   for (let iy = 16; iy <= 24; iy += 1) {
     const yOff = iy + Math.round(wingFlap);
     for (let ix = 9; ix <= 14; ix += 1) {
@@ -273,11 +288,13 @@ function drawVariantDuck(p: DrawDuckParams): void {
   const bob =
     state === "idle"
       ? idleBob
-      : state === "alert"
-        ? Math.sin(tau * 1.38) * 0.3
-        : state === "turn"
-          ? Math.sin(tau * 0.92) * 0.45
-          : gaitBob;
+      : state === "graze"
+        ? Math.sin(tau * 0.78) * 0.22
+        : state === "alert"
+          ? Math.sin(tau * 1.38) * 0.3
+          : state === "turn"
+            ? Math.sin(tau * 0.92) * 0.45
+            : gaitBob;
 
   const leanBase =
     state === "run"
@@ -286,7 +303,9 @@ function drawVariantDuck(p: DrawDuckParams): void {
         ? speedNorm * 0.05
         : state === "turn"
           ? -0.05 * Math.sin(tau * 0.5)
-          : 0;
+          : state === "graze"
+            ? 0.085
+            : 0;
 
   const { lx, ly, rx, ry } = legOffsets(phaseRad, state, speedNorm);
 
