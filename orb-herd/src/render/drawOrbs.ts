@@ -9,12 +9,18 @@ const hash01 = (seed: number) => {
 
 const VISUAL_RADIUS_MUL = 0.54;
 
+/** Cool slate anchor → warmer indigo; ~30% of that span toward “warm ink”. */
+const COOL_INK_HUE = 212;
+const WARM_INK_HUE = 264;
+const WARMTH_BLEND = 0.3;
+const INK_HUE_BASE = COOL_INK_HUE + (WARM_INK_HUE - COOL_INK_HUE) * WARMTH_BLEND;
+
 /**
- * One restrained hue band (slate ink) — reads as a single voice, not decoration noise.
+ * One restrained hue band (warm slate / indigo ink).
  */
 const hueFor = (duck: Duck): number => {
   const t = hash01(duck.colorSeed);
-  let hue = 212 + t * 14;
+  let hue = INK_HUE_BASE + t * 15;
   switch (duck.role) {
     case "leader":
       hue += 3;
@@ -31,20 +37,20 @@ const hueFor = (duck: Duck): number => {
   return ((hue % 360) + 360) % 360;
 };
 
-/** Dark ink on light ground: saturation + ink lightness + peak alpha multiplier. */
+/** Dark ink on light ground; sat + inkL nudged for a slightly warmer, less icy read. */
 const modeTone = (duck: Duck): { sat: number; inkL: number; alphaMul: number } => {
   switch (duck.mode) {
     case "paused":
-      return { sat: 22, inkL: 52, alphaMul: 0.85 };
+      return { sat: 25, inkL: 54, alphaMul: 0.85 };
     case "grazing":
-      return { sat: 24, inkL: 48, alphaMul: 0.95 };
+      return { sat: 27, inkL: 50, alphaMul: 0.95 };
     case "panic":
     case "catchup":
-      return { sat: 30, inkL: 34, alphaMul: 1.12 };
+      return { sat: 33, inkL: 36, alphaMul: 1.12 };
     case "laggard":
-      return { sat: 20, inkL: 54, alphaMul: 0.78 };
+      return { sat: 23, inkL: 56, alphaMul: 0.78 };
     default:
-      return { sat: 26, inkL: 40, alphaMul: 1 };
+      return { sat: 29, inkL: 42, alphaMul: 1 };
   }
 };
 
@@ -77,7 +83,7 @@ export const drawOrbField = (ctx: CanvasRenderingContext2D, ducks: Duck[], bound
     const g = ctx.createRadialGradient(x, y, 0, x, y, haloR);
     g.addColorStop(0, `hsla(${hue}, ${tone.sat}%, ${tone.inkL}%, ${peakA})`);
     g.addColorStop(0.38, `hsla(${hue}, ${tone.sat - 4}%, ${tone.inkL + 8}%, ${midA})`);
-    g.addColorStop(0.78, `hsla(${hue}, ${Math.max(12, tone.sat - 10)}%, ${tone.inkL + 18}%, ${midA * 0.28})`);
+    g.addColorStop(0.78, `hsla(${hue + 6}, ${Math.max(12, tone.sat - 10)}%, ${tone.inkL + 18}%, ${midA * 0.28})`);
     g.addColorStop(1, `hsla(${hue}, ${tone.sat}%, ${tone.inkL}%, 0)`);
 
     ctx.fillStyle = g;
