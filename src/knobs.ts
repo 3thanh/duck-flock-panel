@@ -36,11 +36,10 @@ export type GlobalKnobs = {
   catchupWaypointJitter: number;
   catchupWaypointMin: number;
   catchupWaypointMax: number;
-  neighborRadius: number;
-  /** Past `neighborRadius`, ducks still drift apart gently until this distance. */
-  separationSoftRadius: number;
-  /** Peak strength of soft separation (quadratic falloff inward). */
-  separationSoftWeight: number;
+  /** Extra push when body discs overlap (centers closer than radii sum). */
+  overlapSeparationGain: number;
+  /** Mama↔her duckling: scales overlap separation only (allows tighter clustering). */
+  mamaChildOverlapSeparationScale: number;
   alignmentRadius: number;
   cohesionRadius: number;
   mimicryRadius: number;
@@ -154,9 +153,8 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   catchupWaypointJitter: 78,
   catchupWaypointMin: 4,
   catchupWaypointMax: 7,
-  neighborRadius: 98,
-  separationSoftRadius: 156,
-  separationSoftWeight: 0.2,
+  overlapSeparationGain: 4.2,
+  mamaChildOverlapSeparationScale: 0.26,
   alignmentRadius: 120,
   cohesionRadius: 170,
   mimicryRadius: 128,

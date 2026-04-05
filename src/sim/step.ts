@@ -146,6 +146,10 @@ const pickLeader = (ducks: Duck[], preference: Duck["leaderPreference"]) => {
   return ducks.find((duck) => duck.id === preference) ?? ducks[0];
 };
 
+const isMamaChildPair = (a: Duck, b: Duck): boolean =>
+  (a.role === "mama" && b.role === "duckling" && b.mamaId === a.id) ||
+  (b.role === "mama" && a.role === "duckling" && a.mamaId === b.id);
+
 const makeWaypointChain = (world: World, from: Vec2, to: Vec2) => {
   const waypointCount = Math.round(
     randomWorldRange(world, GLOBAL_KNOBS.catchupWaypointMin, GLOBAL_KNOBS.catchupWaypointMax),
@@ -296,29 +300,26 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     let separation = zero();
-    let softSeparation = zero();
     let alignment = zero();
     let cohesion = zero();
     let neighborCount = 0;
     let alignmentCount = 0;
     let closeNeighborCount = 0;
-    let softNeighborCount = 0;
 
     neighbors.forEach((neighbor) => {
       const offset = sub(duck.position, neighbor.position);
       const gap = length(offset);
 
-      if (gap < GLOBAL_KNOBS.neighborRadius && gap > 0.001) {
-        separation = add(separation, scale(normalize(offset), 1 - gap / GLOBAL_KNOBS.neighborRadius));
+      const radiiSum = duck.knobs.radius + neighbor.knobs.radius;
+      if (gap < radiiSum && gap > 0.001) {
+        const penetration = 1 - gap / radiiSum;
+        const familyScale = isMamaChildPair(duck, neighbor)
+          ? GLOBAL_KNOBS.mamaChildOverlapSeparationScale
+          : 1;
+        const mag =
+          penetration * penetration * GLOBAL_KNOBS.overlapSeparationGain * familyScale;
+        separation = add(separation, scale(normalize(offset), mag));
         closeNeighborCount += 1;
-      } else if (gap < GLOBAL_KNOBS.separationSoftRadius && gap > 0.001) {
-        const span = GLOBAL_KNOBS.separationSoftRadius - GLOBAL_KNOBS.neighborRadius;
-        const u = span > 0 ? (GLOBAL_KNOBS.separationSoftRadius - gap) / span : 0;
-        softSeparation = add(
-          softSeparation,
-          scale(normalize(offset), GLOBAL_KNOBS.separationSoftWeight * u * u),
-        );
-        softNeighborCount += 1;
       }
 
       if (gap < GLOBAL_KNOBS.alignmentRadius) {
@@ -339,10 +340,6 @@ export const stepWorld = (world: World, dt: number) => {
     if (closeNeighborCount > 0) {
       separation = scale(separation, 1 / closeNeighborCount);
     }
-    if (softNeighborCount > 0) {
-      softSeparation = scale(softSeparation, 1 / softNeighborCount);
-    }
-    separation = add(separation, softSeparation);
     if (alignmentCount > 0) {
       alignment = scale(alignment, 1 / alignmentCount);
       alignment = normalize(alignment);
