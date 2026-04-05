@@ -5,6 +5,7 @@ export const LEG_SHOE_SCALE = 1.52 * 1.1;
 
 export type ShoeKind =
   | "timberland"
+  | "timberlandBlack"
   | "jordan1"
   | "dunk"
   | "margiela"
@@ -15,6 +16,7 @@ export type ShoeKind =
 
 const SHOE_ORDER: readonly ShoeKind[] = [
   "timberland",
+  "timberlandBlack",
   "jordan1",
   "dunk",
   "margiela",
@@ -44,7 +46,7 @@ function fillCell(
   ctx.fillRect(x, y, w, h);
 }
 
-/** Timberland-style wheat boot */
+/** Timberland 6" wheat nubuck (shared layout with black variant). */
 const TB = {
   O: "#1a120e",
   T: "#c9953a",
@@ -56,6 +58,95 @@ const TB = {
   Y: "#e0b830",
   L: "#3d2818",
 };
+
+/** Same boot silhouette — black nubuck + classic wheat lug sole. */
+const TBB = {
+  O: "#1a120e",
+  T: "#3a322c",
+  Td: "#221c18",
+  B: "#0a0806",
+  S: "#e8dcc8",
+  Sl: "#d4c4a8",
+  W: "#dcd4cc",
+  Y: "#c4a028",
+  L: "#1c1814",
+};
+
+type TimberlandPal = typeof TB;
+
+/** High-detail side profile: padded collar, eyestay, tree stamp, cream stack sole. */
+function timberlandCells(z: TimberlandPal): Cell[] {
+  return [
+    [-4, 3, z.O],
+    [-3, 3, z.B],
+    [-2, 3, z.B],
+    [-1, 3, z.B],
+    [0, 3, z.B],
+    [1, 3, z.B],
+    [2, 3, z.O],
+    [-4, 4, z.O],
+    [-3, 4, z.Td],
+    [-2, 4, z.T],
+    [-1, 4, z.T],
+    [0, 4, z.T],
+    [1, 4, z.T],
+    [2, 4, z.Td],
+    [3, 4, z.O],
+    [-4, 5, z.O],
+    [-3, 5, z.Td],
+    [-2, 5, z.T],
+    [-1, 5, z.W],
+    [0, 5, z.Y],
+    [1, 5, z.W],
+    [2, 5, z.Y],
+    [3, 5, z.T],
+    [4, 5, z.O],
+    [-4, 6, z.O],
+    [-3, 6, z.L],
+    [-2, 6, z.L],
+    [-1, 6, z.T],
+    [0, 6, z.Td],
+    [1, 6, z.T],
+    [2, 6, z.T],
+    [3, 6, z.T],
+    [4, 6, z.O],
+    [-4, 7, z.O],
+    [-3, 7, z.L],
+    [-2, 7, z.Td],
+    [-1, 7, z.T],
+    [0, 7, z.T],
+    [1, 7, z.W],
+    [2, 7, z.Y],
+    [3, 7, z.T],
+    [4, 7, z.O],
+    [-4, 8, z.O],
+    [-3, 8, z.Td],
+    [-2, 8, z.T],
+    [-1, 8, z.S],
+    [0, 8, z.S],
+    [1, 8, z.S],
+    [2, 8, z.S],
+    [3, 8, z.O],
+    [-4, 9, z.O],
+    [-3, 9, z.S],
+    [-2, 9, z.S],
+    [-1, 9, z.S],
+    [0, 9, z.S],
+    [1, 9, z.S],
+    [2, 9, z.O],
+    [-3, 10, z.O],
+    [-2, 10, z.Sl],
+    [-1, 10, z.S],
+    [0, 10, z.S],
+    [1, 10, z.O],
+    [-2, 11, z.Sl],
+    [-1, 11, z.O],
+    [0, 11, z.Sl],
+    [1, 11, z.O],
+    [-1, 12, z.Sl],
+    [0, 12, z.Sl],
+  ];
+}
 
 /** Air Jordan 1 “Chicago”-style: red / white / black + grey shade (reference silhouette). */
 const J1 = {
@@ -135,58 +226,12 @@ function paintCells(ctx: CanvasRenderingContext2D, hx: number, hy: number, list:
   }
 }
 
-/** Side profile, toe toward +x — stepped sole + collar, not a full rectangle. */
 function drawTimberland(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
-  const z = TB;
-  paintCells(ctx, hx, hy, [
-    [-3, 3, z.O],
-    [-2, 3, z.B],
-    [-1, 3, z.B],
-    [0, 3, z.B],
-    [1, 3, z.B],
-    [2, 3, z.O],
-    [-4, 4, z.O],
-    [-3, 4, z.T],
-    [-2, 4, z.Td],
-    [-1, 4, z.T],
-    [0, 4, z.T],
-    [1, 4, z.T],
-    [2, 4, z.Td],
-    [3, 4, z.O],
-    [-4, 5, z.O],
-    [-3, 5, z.T],
-    [-2, 5, z.W],
-    [-1, 5, z.Y],
-    [0, 5, z.W],
-    [1, 5, z.Y],
-    [2, 5, z.W],
-    [3, 5, z.O],
-    [-4, 6, z.O],
-    [-3, 6, z.T],
-    [-2, 6, z.L],
-    [-1, 6, z.T],
-    [0, 6, z.Td],
-    [1, 6, z.T],
-    [2, 6, z.T],
-    [3, 6, z.O],
-    [-4, 7, z.O],
-    [-3, 7, z.S],
-    [-2, 7, z.S],
-    [-1, 7, z.S],
-    [0, 7, z.S],
-    [1, 7, z.S],
-    [2, 7, z.O],
-    [-3, 8, z.O],
-    [-2, 8, z.S],
-    [-1, 8, z.S],
-    [0, 8, z.S],
-    [1, 8, z.O],
-    [-2, 9, z.Sl],
-    [-1, 9, z.O],
-    [0, 9, z.Sl],
-    [1, 9, z.O],
-    [0, 10, z.Sl],
-  ]);
+  paintCells(ctx, hx, hy, timberlandCells(TB));
+}
+
+function drawTimberlandBlack(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
+  paintCells(ctx, hx, hy, timberlandCells(TBB));
 }
 
 function drawJordan1(ctx: CanvasRenderingContext2D, hx: number, hy: number): void {
@@ -582,6 +627,7 @@ function drawNewBalance(ctx: CanvasRenderingContext2D, hx: number, hy: number): 
 
 const DRAWERS: Record<ShoeKind, (ctx: CanvasRenderingContext2D, hx: number, hy: number) => void> = {
   timberland: drawTimberland,
+  timberlandBlack: drawTimberlandBlack,
   jordan1: drawJordan1,
   dunk: drawDunk,
   margiela: drawMargiela,
