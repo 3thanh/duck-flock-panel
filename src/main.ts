@@ -40,13 +40,6 @@ document.addEventListener("pointerup", onPointerUp, true);
 document.addEventListener("pointercancel", onPointerUp, true);
 window.addEventListener("blur", onPointerUp);
 
-/** Ring cursor only for the first 3s after load (wall clock), not tied to movement or idle. */
-const RING_CURSOR_TOTAL_MS = 3000;
-canvas.classList.add("cursor-ring-promo");
-const ringCursorEndTimer = window.setTimeout(() => {
-  canvas.classList.remove("cursor-ring-promo");
-}, RING_CURSOR_TOTAL_MS);
-
 const onKeyVisualToggle = (event: KeyboardEvent) => {
   if (event.key !== "v" && event.key !== "V") {
     return;
@@ -145,7 +138,11 @@ const tick = (time: number) => {
   world.mouse.velocity.x *= drag;
   world.mouse.velocity.y *= drag;
 
-  stepWorld(world, dt);
+  const substeps = dt > 1 / 72 ? 2 : 1;
+  const subDt = dt / substeps;
+  for (let i = 0; i < substeps; i += 1) {
+    stepWorld(world, subDt);
+  }
   render();
   rafId = window.requestAnimationFrame(tick);
 };
@@ -153,7 +150,6 @@ const tick = (time: number) => {
 rafId = window.requestAnimationFrame(tick);
 
 window.addEventListener("beforeunload", () => {
-  window.clearTimeout(ringCursorEndTimer);
   window.cancelAnimationFrame(rafId);
   resizeObserver.disconnect();
   window.removeEventListener("resize", resizeCanvas);

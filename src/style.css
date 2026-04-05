@@ -3,7 +3,7 @@
   /* Warm pond-floor: very low contrast, duck yellows sit on this without harsh edges */
   --pond: #1e1c1a;
   --pond-deep: #1a1816;
-  /* Plain ring — shown on canvas only for first 3s after load (see main.ts) */
+  /* Small ring cursor on the flock canvas */
   --cursor-ring-outline:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23d8d2c8' stroke-width='2.25'/%3E%3C/svg%3E")
       16 16;
@@ -47,17 +47,9 @@ body {
   vertical-align: top;
   background: transparent;
   touch-action: none;
-  cursor: default;
-}
-
-.duck-shell canvas.cursor-ring-promo {
   cursor: var(--cursor-ring-outline), crosshair;
 }
 
 .duck-shell canvas.is-dragging {
-  cursor: grabbing;
-}
-
-.duck-shell canvas.cursor-ring-promo.is-dragging {
   cursor: var(--cursor-ring-outline), grabbing;
 }
