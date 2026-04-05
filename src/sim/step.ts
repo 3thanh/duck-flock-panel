@@ -296,11 +296,13 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     let separation = zero();
+    let softSeparation = zero();
     let alignment = zero();
     let cohesion = zero();
     let neighborCount = 0;
     let alignmentCount = 0;
     let closeNeighborCount = 0;
+    let softNeighborCount = 0;
 
     neighbors.forEach((neighbor) => {
       const offset = sub(duck.position, neighbor.position);
@@ -309,6 +311,14 @@ export const stepWorld = (world: World, dt: number) => {
       if (gap < GLOBAL_KNOBS.neighborRadius && gap > 0.001) {
         separation = add(separation, scale(normalize(offset), 1 - gap / GLOBAL_KNOBS.neighborRadius));
         closeNeighborCount += 1;
+      } else if (gap < GLOBAL_KNOBS.separationSoftRadius && gap > 0.001) {
+        const span = GLOBAL_KNOBS.separationSoftRadius - GLOBAL_KNOBS.neighborRadius;
+        const u = span > 0 ? (GLOBAL_KNOBS.separationSoftRadius - gap) / span : 0;
+        softSeparation = add(
+          softSeparation,
+          scale(normalize(offset), GLOBAL_KNOBS.separationSoftWeight * u * u),
+        );
+        softNeighborCount += 1;
       }
 
       if (gap < GLOBAL_KNOBS.alignmentRadius) {
@@ -329,6 +339,10 @@ export const stepWorld = (world: World, dt: number) => {
     if (closeNeighborCount > 0) {
       separation = scale(separation, 1 / closeNeighborCount);
     }
+    if (softNeighborCount > 0) {
+      softSeparation = scale(softSeparation, 1 / softNeighborCount);
+    }
+    separation = add(separation, softSeparation);
     if (alignmentCount > 0) {
       alignment = scale(alignment, 1 / alignmentCount);
       alignment = normalize(alignment);

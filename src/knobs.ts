@@ -37,6 +37,10 @@ export type GlobalKnobs = {
   catchupWaypointMin: number;
   catchupWaypointMax: number;
   neighborRadius: number;
+  /** Past `neighborRadius`, ducks still drift apart gently until this distance. */
+  separationSoftRadius: number;
+  /** Peak strength of soft separation (quadratic falloff inward). */
+  separationSoftWeight: number;
   alignmentRadius: number;
   cohesionRadius: number;
   mimicryRadius: number;
@@ -59,7 +63,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseDurationMin: 0.33,
     pauseDurationMax: 1.58,
     sidewaysNoise: 0.34,
-    separationWeight: 1.48,
+    separationWeight: 1.72,
     cohesionWeight: 0.55,
     alignmentWeight: 0.93,
     mouseResponse: 1,
@@ -75,7 +79,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseDurationMin: 0.18,
     pauseDurationMax: 0.83,
     sidewaysNoise: 0.32,
-    separationWeight: 1.32,
+    separationWeight: 1.54,
     cohesionWeight: 0.68,
     alignmentWeight: 0.82,
     mouseResponse: 0.72,
@@ -91,7 +95,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseDurationMin: 0.24,
     pauseDurationMax: 1.28,
     sidewaysNoise: 0.58,
-    separationWeight: 1.16,
+    separationWeight: 1.36,
     cohesionWeight: 0.92,
     alignmentWeight: 0.62,
     mouseResponse: 0.42,
@@ -107,7 +111,7 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseDurationMin: 0.18,
     pauseDurationMax: 1.02,
     sidewaysNoise: 0.46,
-    separationWeight: 1.22,
+    separationWeight: 1.42,
     cohesionWeight: 0.72,
     alignmentWeight: 0.74,
     mouseResponse: 0.56,
@@ -150,7 +154,9 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   catchupWaypointJitter: 78,
   catchupWaypointMin: 4,
   catchupWaypointMax: 7,
-  neighborRadius: 84,
+  neighborRadius: 98,
+  separationSoftRadius: 156,
+  separationSoftWeight: 0.2,
   alignmentRadius: 120,
   cohesionRadius: 170,
   mimicryRadius: 128,
