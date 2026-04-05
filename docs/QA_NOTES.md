@@ -25,6 +25,7 @@ npx tsc --noEmit
 
 ## Known limitations
 
+- **Git remote**: This workspace had no `git remote` configured, so `git push` could not be verified here; configure `origin` locally to publish commits.
 - **Browser APIs**: Requires a modern browser with `ResizeObserver`, `requestAnimationFrame`, Canvas 2D, and Pointer Events (used for mouse tracking on the canvas).
 - **No automated browser test**: This pass did not execute a headed browser session; console behavior in a real runtime was inferred from code review only.
 - **Variant folders**: Not removed or modified as part of integrator QA (per task instructions).
