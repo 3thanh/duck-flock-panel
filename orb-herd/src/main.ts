@@ -3,7 +3,7 @@ import "./style.css";
 import { attachMouse } from "../../src/input/mouse";
 import { STEP_DT_MAX_SECONDS, STEP_DT_MIN_SECONDS, stepWorld } from "../../src/sim/step";
 import { createWorld, resizeWorld } from "../../src/sim/world";
-import { configureOrbMassFlock } from "./configureFlock";
+import { applyOrbAgentDeviation, configureOrbMassFlock } from "./configureFlock";
 import { drawOrbField } from "./render/drawOrbs";
 
 configureOrbMassFlock();
@@ -45,6 +45,7 @@ const measureBounds = () => {
 };
 
 const world = createWorld(measureBounds());
+applyOrbAgentDeviation(world);
 const detachMouse = attachMouse(canvas, world.mouse);
 
 const resizeCanvas = () => {
