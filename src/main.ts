@@ -24,8 +24,10 @@ const onPointerUp = () => {
   canvas.classList.remove("is-dragging");
 };
 canvas.addEventListener("pointerdown", onPointerDown);
-window.addEventListener("pointerup", onPointerUp);
-window.addEventListener("pointercancel", onPointerUp);
+/* document + capture: release always clears drag even if pointerup doesn’t reach `window` first */
+document.addEventListener("pointerup", onPointerUp, true);
+document.addEventListener("pointercancel", onPointerUp, true);
+window.addEventListener("blur", onPointerUp);
 
 const context = canvas.getContext("2d");
 if (!context) {
@@ -114,8 +116,9 @@ window.addEventListener("beforeunload", () => {
   window.cancelAnimationFrame(rafId);
   resizeObserver.disconnect();
   window.removeEventListener("resize", resizeCanvas);
-  window.removeEventListener("pointerup", onPointerUp);
-  window.removeEventListener("pointercancel", onPointerUp);
+  document.removeEventListener("pointerup", onPointerUp, true);
+  document.removeEventListener("pointercancel", onPointerUp, true);
+  window.removeEventListener("blur", onPointerUp);
   canvas.removeEventListener("pointerdown", onPointerDown);
   detachMouse();
 });
