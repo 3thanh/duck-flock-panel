@@ -174,6 +174,8 @@ const makeWaypointChain = (world: World, from: Vec2, to: Vec2) => {
 
 const beginLaggard = (world: World, duck: Duck, centroid: Vec2) => {
   duck.mode = "laggard";
+  duck.pauseTimer = 0;
+  duck.grazeTimer = 0;
   duck.laggard.active = true;
   duck.laggard.staleCentroid = { ...centroid };
   duck.laggard.distractionDir = angleToVector(randomWorldRange(world, 0, TAU));
@@ -189,6 +191,8 @@ const beginLaggard = (world: World, duck: Duck, centroid: Vec2) => {
 
 const wakeLaggard = (world: World, duck: Duck, target: Vec2, panic: boolean) => {
   duck.laggard.active = false;
+  duck.pauseTimer = 0;
+  duck.grazeTimer = 0;
   duck.mode = panic ? "panic" : "catchup";
   duck.laggard.waypoints = makeWaypointChain(world, duck.position, target);
   duck.laggard.recomputeTimer = GLOBAL_KNOBS.laggardRecomputeSeconds;
@@ -211,13 +215,31 @@ const updatePauseState = (
     }
   }
 
+  if (duck.grazeTimer > 0) {
+    duck.grazeTimer = Math.max(0, duck.grazeTimer - dt);
+    if (duck.grazeTimer === 0 && duck.mode === "grazing") {
+      duck.mode = "normal";
+    }
+  }
+
   if (duck.mode === "panic" || duck.mode === "catchup" || duck.mode === "laggard") {
     return;
   }
 
-  if (duck.pauseTimer <= 0 && nextRandom(world) < duck.knobs.pauseRate * dt) {
+  const idleReady = duck.pauseTimer <= 0 && duck.grazeTimer <= 0;
+
+  if (idleReady && nextRandom(world) < duck.knobs.pauseRate * dt) {
     duck.pauseTimer = randomWorldRange(world, duck.knobs.pauseDurationMin, duck.knobs.pauseDurationMax);
     duck.mode = "paused";
+  } else if (idleReady && nextRandom(world) < duck.knobs.grazeRate * dt) {
+    const duration = randomWorldRange(world, duck.knobs.grazeDurationMin, duck.knobs.grazeDurationMax);
+    if (nextRandom(world) < duck.knobs.grazeFullPauseChance) {
+      duck.pauseTimer = duration;
+      duck.mode = "paused";
+    } else {
+      duck.grazeTimer = duration;
+      duck.mode = "grazing";
+    }
   }
 
   if (duck.mimicryCooldown > 0) {
@@ -235,7 +257,7 @@ const updatePauseState = (
     const affinity = world.affinities[selfIndex]?.[neighborIndex] ?? 0;
     if (affinity > bestAffinity && distance(duck.position, neighbor.position) < GLOBAL_KNOBS.mimicryRadius) {
       bestAffinity = affinity;
-      bestNeighborIsPaused = neighbor.pauseTimer > 0;
+      bestNeighborIsPaused = neighbor.pauseTimer > 0 || neighbor.mode === "grazing";
     }
   });
 
@@ -250,6 +272,7 @@ const updatePauseState = (
   }
 
   if (bestNeighborIsPaused) {
+    duck.grazeTimer = 0;
     duck.pauseTimer = Math.max(duck.pauseTimer, randomWorldRange(world, 0.12, 0.36));
     duck.mode = "paused";
     return;
@@ -356,8 +379,8 @@ export const stepWorld = (world: World, dt: number) => {
     if (duck.role !== "leader" && preferredLeader) {
       leaderDrift = normalize(sub(preferredLeader.position, duck.position));
       const leaderSpeed = length(preferredLeader.velocity);
-      if (preferredLeader.mode === "paused") {
-        leaderDriftScale *= 0.22;
+      if (preferredLeader.mode === "paused" || preferredLeader.mode === "grazing") {
+        leaderDriftScale *= preferredLeader.mode === "paused" ? 0.22 : 0.34;
       } else if (leaderSpeed < preferredLeader.knobs.maxSpeed * 0.2) {
         leaderDriftScale *= 0.48;
       }
@@ -418,6 +441,8 @@ export const stepWorld = (world: World, dt: number) => {
         if (mamaGap > GLOBAL_KNOBS.kidSprintGap && mamaSpeed < mama.knobs.maxSpeed * 0.8) {
           desiredSpeed = duck.knobs.sprintSpeed;
           alertness = 1;
+          duck.pauseTimer = 0;
+          duck.grazeTimer = 0;
           duck.mode = duck.mode === "laggard" ? "panic" : "catchup";
         }
       }
@@ -470,7 +495,8 @@ export const stepWorld = (world: World, dt: number) => {
           alertness = 1;
         }
       } else if (duck.mode === "catchup") {
-        duck.mode = duck.pauseTimer > 0 ? "paused" : "normal";
+        duck.mode =
+          duck.pauseTimer > 0 ? "paused" : duck.grazeTimer > 0 ? "grazing" : "normal";
       } else {
         duck.mode = "normal";
       }
@@ -494,7 +520,13 @@ export const stepWorld = (world: World, dt: number) => {
     force = add(force, wander);
 
     const mouseFactor =
-      duck.mode === "panic" ? 0.95 : duck.mode === "laggard" ? 0.22 : duck.knobs.mouseResponse;
+      duck.mode === "panic"
+        ? 0.95
+        : duck.mode === "laggard"
+          ? 0.22
+          : duck.mode === "grazing"
+            ? duck.knobs.mouseResponse * 0.52
+            : duck.knobs.mouseResponse;
     force = add(force, scale(world.mouse.smoothBias, mouseFactor));
 
     if (duck.laggard.active) {
@@ -509,6 +541,11 @@ export const stepWorld = (world: World, dt: number) => {
       force = add(force, scale(normalize(force), 0.08));
     }
 
+    if (duck.mode === "grazing") {
+      desiredSpeed *= duck.knobs.grazeSpeedScale;
+      force = add(force, scale(normalize(force), 0.44));
+    }
+
     if (duck.role === "leader") {
       const partner = leaders.find((candidate) => candidate.id !== duck.id);
       if (partner) {
@@ -519,7 +556,8 @@ export const stepWorld = (world: World, dt: number) => {
 
     const desiredVelocity = scale(normalize(force), desiredSpeed);
     const velocityDelta = sub(desiredVelocity, duck.velocity);
-    const accelLimit = duck.knobs.accel * stepDt * (duck.mode === "panic" ? 1.5 : 1);
+    const accelLimit =
+      duck.knobs.accel * stepDt * (duck.mode === "panic" ? 1.5 : duck.mode === "grazing" ? 0.72 : 1);
     const deltaMagnitude = length(velocityDelta);
     const appliedDelta =
       deltaMagnitude > accelLimit && deltaMagnitude > 0
@@ -528,7 +566,8 @@ export const stepWorld = (world: World, dt: number) => {
 
     duck.velocity = add(duck.velocity, appliedDelta);
     const speed = length(duck.velocity);
-    const speedLimit = desiredSpeed * (duck.mode === "paused" ? 0.35 : 1);
+    const speedLimit =
+      desiredSpeed * (duck.mode === "paused" ? 0.35 : duck.mode === "grazing" ? 0.8 : 1);
     if (speed > speedLimit && speed > 0) {
       duck.velocity = scale(duck.velocity, speedLimit / speed);
     }
