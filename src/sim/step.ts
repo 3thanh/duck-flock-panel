@@ -17,12 +17,19 @@ const length = (vector: Vec2) => Math.hypot(vector.x, vector.y);
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-/** Steer moving grazers away from other ducks’ recent crumbs (local memory only). */
+/** Steer grazers (and slow wanderers) away from other ducks’ recent forage spots. */
 const grazeCrumbRepel = (world: World, duck: Duck): Vec2 => {
-  if (duck.mode !== "grazing") {
+  const grazing = duck.mode === "grazing";
+  const slowWander =
+    duck.mode === "normal" &&
+    duck.pauseTimer <= 0 &&
+    duck.grazeTimer <= 0 &&
+    length(duck.velocity) < 26;
+  if (!grazing && !slowWander) {
     return zero();
   }
 
+  const weightMul = grazing ? 1 : 0.4;
   const radius = GLOBAL_KNOBS.grazeCrumbAvoidRadius;
   let sum = zero();
 
@@ -39,10 +46,63 @@ const grazeCrumbRepel = (world: World, duck: Duck): Vec2 => {
 
     const away = normalize(sub(duck.position, spot));
     const falloff = 1 - gap / radius;
-    sum = add(sum, scale(away, falloff * falloff * GLOBAL_KNOBS.grazeCrumbRepelWeight));
+    sum = add(
+      sum,
+      scale(away, falloff * falloff * GLOBAL_KNOBS.grazeCrumbRepelWeight * weightMul),
+    );
   }
 
   return sum;
+};
+
+const decayAndSplatVisitField = (world: World, dt: number) => {
+  const vf = world.visitField;
+  const { w, h, cells } = vf;
+  const decay = Math.exp(-GLOBAL_KNOBS.visitFieldDecayPerSecond * dt);
+  for (let i = 0; i < cells.length; i += 1) {
+    cells[i] *= decay;
+  }
+
+  const splat = GLOBAL_KNOBS.visitSplatPerDuckPerSecond * dt;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+
+  for (const duck of world.ducks) {
+    const fx = (duck.position.x / bw) * w - 0.5;
+    const fy = (duck.position.y / bh) * h - 0.5;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const stamps: [number, number, number][] = [
+      [ix, iy, 0.52],
+      [ix + 1, iy, 0.16],
+      [ix - 1, iy, 0.16],
+      [ix, iy + 1, 0.08],
+      [ix, iy - 1, 0.08],
+    ];
+    for (const [cx, cy, a] of stamps) {
+      if (cx >= 0 && cx < w && cy >= 0 && cy < h) {
+        cells[cy * w + cx] += splat * a;
+      }
+    }
+  }
+};
+
+/** Unit vector toward lower recent occupancy (negative density gradient). */
+const noveltyExploreDirection = (world: World, position: Vec2): Vec2 => {
+  const vf = world.visitField;
+  const { w, h, cells } = vf;
+  const bw = world.bounds.width;
+  const bh = world.bounds.height;
+  const gxi = clamp(Math.round((position.x / bw) * (w - 1)), 1, w - 2);
+  const gyi = clamp(Math.round((position.y / bh) * (h - 1)), 1, h - 2);
+  const gx = cells[gyi * w + gxi + 1] - cells[gyi * w + gxi - 1];
+  const gy = cells[(gyi + 1) * w + gxi] - cells[(gyi - 1) * w + gxi];
+  const v = { x: -gx, y: -gy };
+  const mag = length(v);
+  if (mag < 1e-6) {
+    return zero();
+  }
+  return scale(v, 1 / mag);
 };
 
 /** Kept in sync with `stepWorld` clamp; main loop should use the same bounds so wall-clock and sim time stay aligned. */
@@ -336,6 +396,8 @@ export const stepWorld = (world: World, dt: number) => {
     world.recentGrazeCrumbs.splice(0, world.recentGrazeCrumbs.length - maxCrumbs);
   }
 
+  decayAndSplatVisitField(world, stepDt);
+
   const ducks = world.ducks;
   const indexById = new Map<string, number>();
   ducks.forEach((d, i) => indexById.set(d.id, i));
@@ -450,7 +512,7 @@ export const stepWorld = (world: World, dt: number) => {
     }
 
     const wall = wallForce(world.bounds, duck.position);
-    const grazingWander = duck.mode === "grazing" ? 1.28 : 1;
+    const grazingWander = duck.mode === "grazing" ? 1.52 : 1;
     duck.wanderAngle +=
       randomWorldRange(world, -2.25, 2.25) *
       duck.knobs.sidewaysNoise *
@@ -584,17 +646,26 @@ export const stepWorld = (world: World, dt: number) => {
       }
     }
 
+    const flipR = Math.max(
+      GLOBAL_KNOBS.flockNoveltyFlipMin,
+      Math.min(world.bounds.width, world.bounds.height) * GLOBAL_KNOBS.flockNoveltyFlipRelative,
+    );
+    const distCent = distance(duck.position, centroid);
+    const nearFlockBlend = clamp(1 - distCent / Math.max(1e-3, flipR), 0, 1);
+    const farFlockBlend = clamp(
+      (distCent - flipR * 0.36) / Math.max(1e-3, flipR * 0.64),
+      0,
+      1,
+    );
+    const centroidPullScale =
+      duck.knobs.cohesionWeight *
+      GLOBAL_KNOBS.centroidPullMultiplier *
+      duck.agent.centroidPullSelf *
+      (1 + GLOBAL_KNOBS.flockReturnBoost * farFlockBlend);
+
     let force = zero();
     force = add(force, scale(separation, duck.knobs.separationWeight));
-    force = add(
-      force,
-      scale(
-        cohesionToCentroid,
-        duck.knobs.cohesionWeight *
-          GLOBAL_KNOBS.centroidPullMultiplier *
-          duck.agent.centroidPullSelf,
-      ),
-    );
+    force = add(force, scale(cohesionToCentroid, centroidPullScale));
     force = add(
       force,
       scale(cohesion, duck.knobs.cohesionWeight * GLOBAL_KNOBS.localCohesionMultiplier),
@@ -611,6 +682,18 @@ export const stepWorld = (world: World, dt: number) => {
     force = add(force, familyForce);
     force = add(force, wall);
     force = add(force, wander);
+
+    const noveltyOk =
+      duck.mode !== "panic" && duck.mode !== "catchup" && !duck.laggard.active;
+    if (noveltyOk) {
+      const roleMul =
+        duck.role === "leader" ? 1.12 : duck.role === "duckling" ? 0.55 : 1;
+      const nDir = noveltyExploreDirection(world, duck.position);
+      const exploreMag =
+        GLOBAL_KNOBS.noveltyExploreWeight * nearFlockBlend * nearFlockBlend * roleMul;
+      force = add(force, scale(nDir, exploreMag));
+    }
+
     force = add(force, grazeCrumbRepel(world, duck));
 
     const mouseFactor =

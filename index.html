@@ -3,52 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Duck flock panel</title>
+    <title>Ducks</title>
   </head>
   <body>
     <div id="app">
-      <main class="installation">
-        <section class="installation__frame" aria-label="duck flock">
-          <div class="installation__matte">
-            <div class="panel-shell">
-              <div class="panel">
-                <div class="panel__viewport" data-canvas-host></div>
-              </div>
-            </div>
-
-            <section class="specimen-band" aria-label="caption and live readout">
-              <div class="specimen-band__caption">
-                <p class="specimen-band__eyebrow">Canvas</p>
-                <h1 class="specimen-band__title">Duck Flock Panel</h1>
-                <p class="specimen-band__medium">quiet motion</p>
-                <p class="specimen-band__intent">
-                  A small crowd that wanders, gathers, and drifts—nothing to configure, just
-                  something to watch.
-                </p>
-              </div>
-
-              <dl class="readout" aria-label="live runtime status">
-                <div class="readout__row">
-                  <dt>Runtime</dt>
-                  <dd data-readout-time>00:00.0</dd>
-                </div>
-                <div class="readout__row">
-                  <dt>Population</dt>
-                  <dd data-readout-count>0</dd>
-                </div>
-                <div class="readout__row">
-                  <dt>Seed</dt>
-                  <dd data-readout-seed>0x00000000</dd>
-                </div>
-                <div class="readout__row">
-                  <dt>Mode</dt>
-                  <dd>observe</dd>
-                </div>
-              </dl>
-            </section>
-          </div>
-        </section>
-      </main>
+      <div class="duck-shell" data-canvas-host></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

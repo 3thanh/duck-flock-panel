@@ -133,6 +133,13 @@ export type MouseState = {
   pointerDecorVisible: boolean;
 };
 
+/** Low-res occupancy: where the flock has spent time (decays); used to steer toward “fresh” patches. */
+export type VisitField = {
+  w: number;
+  h: number;
+  cells: Float32Array;
+};
+
 export type World = {
   bounds: Bounds;
   ducks: Duck[];
@@ -141,4 +148,5 @@ export type World = {
   time: number;
   rngState: number;
   recentGrazeCrumbs: GrazeCrumb[];
+  visitField: VisitField;
 };

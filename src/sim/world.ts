@@ -1,5 +1,15 @@
 import { GLOBAL_KNOBS, ROLE_KNOBS } from "../knobs";
-import type { Bounds, Duck, DuckAgent, DuckRole, DuckRuntimeKnobs, MouseState, Vec2, World } from "./types";
+import type {
+  Bounds,
+  Duck,
+  DuckAgent,
+  DuckRole,
+  DuckRuntimeKnobs,
+  MouseState,
+  Vec2,
+  VisitField,
+  World,
+} from "./types";
 
 const TAU = Math.PI * 2;
 
@@ -41,7 +51,7 @@ const varyRuntimeKnobs = (rand: () => number, base: DuckRuntimeKnobs): DuckRunti
     pauseRate: clamp(base.pauseRate * (0.62 + rand() * 0.68), 0.04, 0.62),
     pauseDurationMin: m(base.pauseDurationMin, 0.14, base.pauseDurationMin * 0.55, base.pauseDurationMin * 1.35),
     pauseDurationMax: m(base.pauseDurationMax, 0.12, base.pauseDurationMax * 0.65, base.pauseDurationMax * 1.28),
-    grazeRate: clamp(base.grazeRate * (0.58 + rand() * 0.72), 0.04, 0.52),
+    grazeRate: clamp(base.grazeRate * (0.58 + rand() * 0.72), 0.04, 0.62),
     grazeDurationMin: m(base.grazeDurationMin, 0.12, base.grazeDurationMin * 0.6, base.grazeDurationMin * 1.3),
     grazeDurationMax: m(base.grazeDurationMax, 0.1, base.grazeDurationMax * 0.7, base.grazeDurationMax * 1.22),
     grazeSpeedScale: clamp(base.grazeSpeedScale * (0.75 + rand() * 0.45), 0.22, 0.52),
@@ -79,6 +89,12 @@ const createDuckAgent = (rand: () => number, role: DuckRole): DuckAgent => {
     wanderChaos: jitter(loner ? 1.15 : 0.95, 0.32, 0.55, 1.55),
     kidSprintBias: follower ? jitter(1, 0.2, 0.75, 1.28) : 1,
   };
+};
+
+const createVisitField = (): VisitField => {
+  const w = GLOBAL_KNOBS.visitGridResolution;
+  const h = GLOBAL_KNOBS.visitGridResolution;
+  return { w, h, cells: new Float32Array(w * h) };
 };
 
 const createMouseState = (bounds: Bounds): MouseState => {
@@ -262,6 +278,7 @@ export const createWorld = (bounds: Bounds): World => {
     time: 0,
     rngState: seed >>> 0,
     recentGrazeCrumbs: [],
+    visitField: createVisitField(),
   };
 };
 
@@ -293,5 +310,6 @@ export const resizeWorld = (world: World, bounds: Bounds) => {
     x: crumb.x * scaleX,
     y: crumb.y * scaleY,
   }));
+  world.visitField = createVisitField();
   world.bounds = bounds;
 };

@@ -7,16 +7,25 @@ import { createWorld, resizeWorld } from "./sim/world";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 const canvasHost = document.querySelector<HTMLDivElement>("[data-canvas-host]");
-const readoutTime = document.querySelector<HTMLElement>("[data-readout-time]");
-const readoutCount = document.querySelector<HTMLElement>("[data-readout-count]");
-const readoutSeed = document.querySelector<HTMLElement>("[data-readout-seed]");
 
-if (!app || !canvasHost || !readoutTime || !readoutCount || !readoutSeed) {
-  throw new Error("Missing installation shell");
+if (!app || !canvasHost) {
+  throw new Error("Missing canvas host");
 }
 
 const canvas = document.createElement("canvas");
+canvas.setAttribute("role", "img");
+canvas.setAttribute("aria-label", "Animated duck flock");
 canvasHost.append(canvas);
+
+const onPointerDown = () => {
+  canvas.classList.add("is-dragging");
+};
+const onPointerUp = () => {
+  canvas.classList.remove("is-dragging");
+};
+canvas.addEventListener("pointerdown", onPointerDown);
+window.addEventListener("pointerup", onPointerUp);
+window.addEventListener("pointercancel", onPointerUp);
 
 const context = canvas.getContext("2d");
 if (!context) {
@@ -54,59 +63,19 @@ resizeObserver.observe(canvasHost);
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
-const formatElapsed = (seconds: number) => {
-  const totalSeconds = Math.max(0, seconds);
-  const minutes = Math.floor(totalSeconds / 60);
-  const remainder = totalSeconds - minutes * 60;
-  const wholeSeconds = Math.floor(remainder);
-  const tenths = Math.floor((remainder - wholeSeconds) * 10);
-  return `${minutes.toString().padStart(2, "0")}:${wholeSeconds
-    .toString()
-    .padStart(2, "0")}.${tenths}`;
-};
-
-const formatSeed = (seed: number) => `0x${(seed >>> 0).toString(16).padStart(8, "0")}`;
-
-const updateReadout = () => {
-  readoutTime.textContent = formatElapsed(world.time);
-  readoutCount.textContent = world.ducks.length.toString().padStart(2, "0");
-  readoutSeed.textContent = formatSeed(world.rngState);
-};
-
 const drawBackground = () => {
   const { width, height } = world.bounds;
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "rgb(10 11 13)";
+  const g = context.createLinearGradient(0, 0, width, height);
+  g.addColorStop(0, "rgb(32 29 27)");
+  g.addColorStop(0.55, "rgb(26 24 22)");
+  g.addColorStop(1, "rgb(22 20 18)");
+  context.fillStyle = g;
   context.fillRect(0, 0, width, height);
-};
-
-const drawMouseInfluence = () => {
-  if (!world.mouse.inside || !world.mouse.pointerDecorVisible) {
-    return;
-  }
-
-  const biasMagnitude = Math.hypot(world.mouse.smoothBias.x, world.mouse.smoothBias.y);
-  const alpha = Math.min(0.28, 0.06 + biasMagnitude * 0.12);
-
-  context.save();
-  context.strokeStyle = `rgba(226, 142, 104, ${alpha})`;
-  context.lineWidth = 1.5;
-  context.beginPath();
-  context.arc(world.mouse.position.x, world.mouse.position.y, 18 + biasMagnitude * 22, 0, Math.PI * 2);
-  context.stroke();
-  context.strokeStyle = `rgba(255, 255, 255, ${Math.max(0.06, alpha - 0.04)})`;
-  context.beginPath();
-  context.moveTo(world.mouse.position.x - 8, world.mouse.position.y);
-  context.lineTo(world.mouse.position.x + 8, world.mouse.position.y);
-  context.moveTo(world.mouse.position.x, world.mouse.position.y - 8);
-  context.lineTo(world.mouse.position.x, world.mouse.position.y + 8);
-  context.stroke();
-  context.restore();
 };
 
 const render = () => {
   drawBackground();
-  drawMouseInfluence();
 
   const ordered = [...world.ducks].sort((left, right) => left.position.y - right.position.y);
   ordered.forEach((duck) => {
@@ -119,7 +88,6 @@ let rafId = 0;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-updateReadout();
 render();
 
 const tick = (time: number) => {
@@ -136,7 +104,6 @@ const tick = (time: number) => {
   world.mouse.velocity.y *= drag;
 
   stepWorld(world, dt);
-  updateReadout();
   render();
   rafId = window.requestAnimationFrame(tick);
 };
@@ -147,5 +114,8 @@ window.addEventListener("beforeunload", () => {
   window.cancelAnimationFrame(rafId);
   resizeObserver.disconnect();
   window.removeEventListener("resize", resizeCanvas);
+  window.removeEventListener("pointerup", onPointerUp);
+  window.removeEventListener("pointercancel", onPointerUp);
+  canvas.removeEventListener("pointerdown", onPointerDown);
   detachMouse();
 });

@@ -70,6 +70,20 @@ export type GlobalKnobs = {
   grazeCrumbRepelWeight: number;
   /** Safety cap on crumb list length. */
   grazeCrumbMaxEntries: number;
+  /** Visit grid width/height in cells (square). */
+  visitGridResolution: number;
+  /** Per-second decay factor for visit occupancy (higher = faster forgetting). */
+  visitFieldDecayPerSecond: number;
+  /** How strongly each duck stamps the visit field per second. */
+  visitSplatPerDuckPerSecond: number;
+  /** Steering weight toward low-occupancy spots while still near the flock. */
+  noveltyExploreWeight: number;
+  /** Minimum distance scale (px) for novelty vs return blend. */
+  flockNoveltyFlipMin: number;
+  /** `flipRadius = max(min, min(w,h) * relative)` for centroid-distance blend. */
+  flockNoveltyFlipRelative: number;
+  /** Multiplies centroid pull when far from flock (competes with novelty when close). */
+  flockReturnBoost: number;
 };
 
 export const ROLE_KNOBS: RoleKnobs = {
@@ -81,11 +95,11 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.248,
     pauseDurationMin: 0.5,
     pauseDurationMax: 2.37,
-    grazeRate: 0.178,
+    grazeRate: 0.248,
     grazeDurationMin: 0.68,
     grazeDurationMax: 2.85,
     grazeSpeedScale: 0.36,
-    grazeFullPauseChance: 0.48,
+    grazeFullPauseChance: 0.38,
     sidewaysNoise: 0.34,
     separationWeight: 1.92,
     cohesionWeight: 0.5,
@@ -102,11 +116,11 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.203,
     pauseDurationMin: 0.27,
     pauseDurationMax: 1.25,
-    grazeRate: 0.218,
+    grazeRate: 0.298,
     grazeDurationMin: 0.75,
     grazeDurationMax: 3,
     grazeSpeedScale: 0.34,
-    grazeFullPauseChance: 0.46,
+    grazeFullPauseChance: 0.36,
     sidewaysNoise: 0.32,
     separationWeight: 1.72,
     cohesionWeight: 0.62,
@@ -123,11 +137,11 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.495,
     pauseDurationMin: 0.36,
     pauseDurationMax: 1.92,
-    grazeRate: 0.315,
+    grazeRate: 0.418,
     grazeDurationMin: 0.83,
     grazeDurationMax: 3.3,
     grazeSpeedScale: 0.4,
-    grazeFullPauseChance: 0.42,
+    grazeFullPauseChance: 0.32,
     sidewaysNoise: 0.58,
     separationWeight: 1.52,
     cohesionWeight: 0.84,
@@ -144,11 +158,11 @@ export const ROLE_KNOBS: RoleKnobs = {
     pauseRate: 0.36,
     pauseDurationMin: 0.27,
     pauseDurationMax: 1.53,
-    grazeRate: 0.256,
+    grazeRate: 0.348,
     grazeDurationMin: 0.72,
     grazeDurationMax: 2.93,
     grazeSpeedScale: 0.38,
-    grazeFullPauseChance: 0.45,
+    grazeFullPauseChance: 0.34,
     sidewaysNoise: 0.46,
     separationWeight: 1.58,
     cohesionWeight: 0.66,
@@ -209,9 +223,16 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   flockVelocityBlend: 0.58,
   grazeCrumbMemorySeconds: 6.2,
   grazeCrumbSampleInterval: 0.17,
-  grazeCrumbAvoidRadius: 104,
-  grazeCrumbRepelWeight: 1.52,
+  grazeCrumbAvoidRadius: 118,
+  grazeCrumbRepelWeight: 1.88,
   grazeCrumbMaxEntries: 220,
+  visitGridResolution: 46,
+  visitFieldDecayPerSecond: 0.44,
+  visitSplatPerDuckPerSecond: 4.6,
+  noveltyExploreWeight: 0.78,
+  flockNoveltyFlipMin: 128,
+  flockNoveltyFlipRelative: 0.3,
+  flockReturnBoost: 0.68,
 };
 
 export const ROLE_WEIGHT: Record<DuckRole, number> = {
