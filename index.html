@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Duck flock panel</title>
+  </head>
+  <body>
+    <div id="app">
+      <main class="installation">
+        <section class="installation__frame" aria-label="duck flock installation">
+          <div class="installation__matte">
+            <div class="panel-shell">
+              <div class="panel">
+                <div class="panel__viewport" data-canvas-host></div>
+              </div>
+            </div>
+
+            <section class="specimen-band" aria-label="specimen caption and live readout">
+              <div class="specimen-band__caption">
+                <p class="specimen-band__eyebrow">Specimen / responsive flock study</p>
+                <h1 class="specimen-band__title">Duck Flock Panel</h1>
+                <p class="specimen-band__medium">interactive canvas / TypeScript</p>
+                <p class="specimen-band__intent">
+                  A small social field observed as if under glass: drift, hesitation, and
+                  collective attention made legible through a quiet cursor instrument.
+                </p>
+              </div>
+
+              <dl class="readout" aria-label="live runtime status">
+                <div class="readout__row">
+                  <dt>Runtime</dt>
+                  <dd data-readout-time>00:00.0</dd>
+                </div>
+                <div class="readout__row">
+                  <dt>Population</dt>
+                  <dd data-readout-count>0</dd>
+                </div>
+                <div class="readout__row">
+                  <dt>Seed</dt>
+                  <dd data-readout-seed>0x00000000</dd>
+                </div>
+                <div class="readout__row">
+                  <dt>Mode</dt>
+                  <dd>cursor instrument</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
