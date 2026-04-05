@@ -4,6 +4,9 @@ import { nextRandom, randomWorldRange } from "./world";
 
 const TAU = Math.PI * 2;
 
+/** Grazers weigh “fresh to the flock” territory this much harder (crumb repel + novelty). */
+const GRAZE_OTHERS_UNDISCOVERED_MUL = 1.25;
+
 const zero = (): Vec2 => ({ x: 0, y: 0 });
 
 const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, y: a.y + b.y });
@@ -29,7 +32,7 @@ const grazeCrumbRepel = (world: World, duck: Duck): Vec2 => {
     return zero();
   }
 
-  const weightMul = grazing ? 1 : 0.4;
+  const weightMul = grazing ? GRAZE_OTHERS_UNDISCOVERED_MUL : 0.4;
   const radius = GLOBAL_KNOBS.grazeCrumbAvoidRadius;
   let sum = zero();
 
@@ -689,8 +692,13 @@ export const stepWorld = (world: World, dt: number) => {
       const roleMul =
         duck.role === "leader" ? 1.12 : duck.role === "duckling" ? 0.55 : 1;
       const nDir = noveltyExploreDirection(world, duck.position);
+      const grazeNoveltyMul = duck.mode === "grazing" ? GRAZE_OTHERS_UNDISCOVERED_MUL : 1;
       const exploreMag =
-        GLOBAL_KNOBS.noveltyExploreWeight * nearFlockBlend * nearFlockBlend * roleMul;
+        GLOBAL_KNOBS.noveltyExploreWeight *
+        nearFlockBlend *
+        nearFlockBlend *
+        roleMul *
+        grazeNoveltyMul;
       force = add(force, scale(nDir, exploreMag));
     }
 
