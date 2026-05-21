@@ -60,6 +60,11 @@ export type GlobalKnobs = {
   localCohesionMultiplier: number;
   /** Blend of mean flock velocity into each duck's steering. */
   flockVelocityBlend: number;
+  /** Extra 2D wander mixed with the primary sideways phase (breaks screen-vertical lock-in). */
+  wanderDirectNoiseMix: number;
+  /** Scales horizontal component of direct wander vs vertical (wider lateral spread). */
+  wanderHorizontalSkew: number;
+  wanderVerticalSkew: number;
   /** How long a graze crumb affects others’ choice of spot (seconds). */
   grazeCrumbMemorySeconds: number;
   /** How often a foraging duck drops a crumb while paused/grazing. */
@@ -252,7 +257,10 @@ export const GLOBAL_KNOBS: GlobalKnobs = {
   turnSpeedThreshold: 11,
   centroidPullMultiplier: 0.4,
   localCohesionMultiplier: 0.88,
-  flockVelocityBlend: 0.58,
+  flockVelocityBlend: 0.52,
+  wanderDirectNoiseMix: 0.58,
+  wanderHorizontalSkew: 1.42,
+  wanderVerticalSkew: 0.68,
   grazeCrumbMemorySeconds: 6.2,
   grazeCrumbSampleInterval: 0.17,
   grazeCrumbAvoidRadius: 118,

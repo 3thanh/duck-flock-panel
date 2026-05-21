@@ -19,9 +19,10 @@ npx tsc --noEmit
 - `index.html` mounts `#app` and loads `/src/main.ts` as a module (Vite dev/preview/build pipeline).
 - `main.ts` does not call `console.*`. Expected runtime failures are limited to explicit throws if `#app` is missing or the 2D canvas context is unavailable (configuration/DOM issues, not normal static hosting).
 
-## `chosenDuck`
+## Active renderer
 
-- No `chosenDuck` symbol appears in `src/` at the time of this QA pass (repo search returned no matches).
+- **`src/render/chosenDuck.ts`**: merged duck renderer (adapted from `variants/duck-v3/` per `docs/MERGE_DECISION.md`). `src/main.ts` imports `drawDuck` from `./render/chosenDuck`.
+- **`src/render/placeholderDuck.ts`**: retained as a reference fallback; not used by `main.ts` after merge.
 
 ## Known limitations
 

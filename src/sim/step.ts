@@ -666,15 +666,21 @@ export const stepWorld = (world: World, dt: number) => {
       (duck.mode === "grazing" ? 1.52 : 1) *
       (visionInvestigate ? GLOBAL_KNOBS.duckInvestigateWanderMul : 1);
     duck.wanderAngle +=
-      randomWorldRange(world, -2.25, 2.25) *
+      randomWorldRange(world, -2.72, 2.72) *
       duck.knobs.sidewaysNoise *
       duck.agent.wanderChaos *
       grazingWander *
       stepDt;
-    const wander = scale(
-      angleToVector(duck.wanderAngle + Math.PI * 0.5),
-      duck.knobs.sidewaysNoise * grazingWander,
-    );
+    const wanderMag = duck.knobs.sidewaysNoise * grazingWander;
+    const wanderPrimary = scale(angleToVector(duck.wanderAngle + Math.PI * 0.5), wanderMag);
+    const aux = GLOBAL_KNOBS.wanderDirectNoiseMix * wanderMag;
+    const wander = add(wanderPrimary, {
+      x:
+        randomWorldRange(world, -1, 1) *
+        aux *
+        GLOBAL_KNOBS.wanderHorizontalSkew,
+      y: randomWorldRange(world, -1, 1) * aux * GLOBAL_KNOBS.wanderVerticalSkew,
+    });
 
     let familyForce = zero();
     let desiredSpeed = duck.knobs.maxSpeed;

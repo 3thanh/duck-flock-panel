@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+coverage/
+.env*
+.vercel/
+
+orb-herd/node_modules/
+orb-herd/dist/

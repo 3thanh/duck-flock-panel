@@ -1,5 +1,5 @@
 import { GLOBAL_KNOBS, ROLE_KNOBS } from "../../src/knobs";
-import type { DuckRole, World } from "../../src/sim/types";
+import type { Duck, DuckRole, World } from "../../src/sim/types";
 
 const roles: DuckRole[] = ["leader", "mama", "duckling", "floater"];
 
@@ -39,11 +39,15 @@ export const configureOrbMassFlock = () => {
 };
 
 /** Per-spawn agency: more lateral temperament without resimulating worldgen. */
-export const applyOrbAgentDeviation = (world: World) => {
+export const applyOrbAgentDeviationToDuck = (d: Duck) => {
   const cap = 2.15;
+  d.agent.wanderChaos = Math.min(cap, d.agent.wanderChaos * DEVIATE_MUL);
+  d.agent.flockVelocitySelf *= 0.92;
+  d.agent.centroidPullSelf *= 0.94;
+};
+
+export const applyOrbAgentDeviation = (world: World) => {
   for (const d of world.ducks) {
-    d.agent.wanderChaos = Math.min(cap, d.agent.wanderChaos * DEVIATE_MUL);
-    d.agent.flockVelocitySelf *= 0.92;
-    d.agent.centroidPullSelf *= 0.94;
+    applyOrbAgentDeviationToDuck(d);
   }
 };

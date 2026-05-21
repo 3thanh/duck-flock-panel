@@ -204,7 +204,7 @@ export const randomWorldRange = (world: World, min: number, max: number) => {
 export const createWorld = (bounds: Bounds): World => {
   const seed = Math.floor(Math.random() * 0xffffffff) || 1;
   const rand = createRng(seed);
-  const center = { x: bounds.width * 0.5, y: bounds.height * 0.55 };
+  const center = { x: bounds.width * 0.5, y: bounds.height * 0.5 };
   const ducks: Duck[] = [];
 
   const leader0 = makeDuck(
@@ -348,4 +348,87 @@ export const resizeWorld = (world: World, bounds: Bounds) => {
   world.visitField = createVisitField();
   world.forageField = createForageField(forkResizeRand(world));
   world.bounds = bounds;
+};
+
+/** Rebuild pairwise affinities after agents are added or removed (indices must match `world.ducks`). */
+export const rebuildWorldAffinities = (world: World): void => {
+  const ducks = world.ducks;
+  const rand = () => nextRandom(world);
+  world.affinities = ducks.map((duck, rowIndex) =>
+    ducks.map((_, columnIndex) => {
+      if (rowIndex === columnIndex) {
+        return 0;
+      }
+      const other = ducks[columnIndex];
+      if (!other) {
+        return 0;
+      }
+      if (duck.role === "duckling" && duck.mamaId === other.id) {
+        return 1;
+      }
+      return randomRange(rand, 0.12, 0.94);
+    }),
+  );
+};
+
+let orbSpawnSerial = 0;
+
+/**
+ * Spawns a floater near a parent (e.g. after grazing). Caller may tweak `agent` for orb modes.
+ * Returns null if at `maxPopulation` cap.
+ */
+export const trySpawnOrbFloater = (world: World, parent: Duck, maxPopulation: number): Duck | null => {
+  if (world.ducks.length >= maxPopulation) {
+    return null;
+  }
+  orbSpawnSerial += 1;
+  const id = `orb-spawn-${orbSpawnSerial}`;
+  const rand = () => nextRandom(world);
+  const raw = randomVecAround(rand, parent.position, 30);
+  const margin = GLOBAL_KNOBS.wallMargin + Math.max(8, parent.knobs.radius);
+  const position: Vec2 = {
+    x: clamp(raw.x, margin, world.bounds.width - margin),
+    y: clamp(raw.y, margin, world.bounds.height - margin),
+  };
+  const duck = makeDuck(rand, id, `Bloom ${orbSpawnSerial}`, "floater", position, null, null);
+  world.ducks.push(duck);
+  rebuildWorldAffinities(world);
+  return duck;
+};
+
+/**
+ * Removes all agents whose center lies within `radius` of `point`, leaving at least `minRemain`.
+ * Cleans crumbs, mama duckling lists, and affinities. Returns how many were removed.
+ */
+export const removeDucksNearPoint = (world: World, point: Vec2, radius: number, minRemain = 1): number => {
+  const r2 = radius * radius;
+  const hits = world.ducks
+    .map((d) => {
+      const dx = d.position.x - point.x;
+      const dy = d.position.y - point.y;
+      return { d, dist2: dx * dx + dy * dy };
+    })
+    .filter((x) => x.dist2 <= r2)
+    .sort((a, b) => a.dist2 - b.dist2);
+
+  const maxKill = Math.max(0, world.ducks.length - minRemain);
+  const killIds = new Set<string>();
+  for (let i = 0; i < hits.length && killIds.size < maxKill; i += 1) {
+    killIds.add(hits[i].d.id);
+  }
+
+  world.ducks = world.ducks.filter((d) => !killIds.has(d.id));
+
+  for (const d of world.ducks) {
+    d.assignedDucklings = d.assignedDucklings.filter((kidId) =>
+      world.ducks.some((x) => x.id === kidId),
+    );
+  }
+
+  world.recentGrazeCrumbs = world.recentGrazeCrumbs.filter((c) =>
+    world.ducks.some((d) => d.id === c.ownerId),
+  );
+
+  rebuildWorldAffinities(world);
+  return killIds.size;
 };
